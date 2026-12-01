@@ -14,7 +14,22 @@
   outline: 3px solid var(--pp-yellow);
   outline-offset: 3px;
 }
+.vk-menu-balance {
+  flex: none;
+  display: grid;
+  gap: 2px;
+  padding: clamp(5px, 1.4vh, 10px) clamp(8px, 1.8vw, 18px);
+  color: var(--pp-ink);
+  background: var(--pp-paper);
+  border: 2px solid var(--pp-ink);
+  border-radius: 4px;
+  box-shadow: 0 3px 0 var(--pp-ink);
+  text-align: end;
+  white-space: nowrap;
+}
+.vk-menu-balance span { font-size: var(--pp-fs-s); }
+.vk-menu-balance strong { font-size: var(--pp-fs-m); }
 .vk-start-options { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; padding: 0 8px; }
 .vk-start-options .pp-note { min-height: 36px; }
-.vk-reward-status { padding: .3em .7em; }
-.vk-reward-status:empty { display: none; }
+.vk-reward-status { max-width: min(100%, 430px); padding: .3em .7em; text-align: center; }
+.vk-reward-status:empty { position: absolute; padding: 0; border: 0; }

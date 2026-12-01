@@ -28,6 +28,7 @@ export function createRewardButton (grant, report) {
     } else {
       button.disabled = false;
       button.textContent = t('Реклама недоступна · повторить');
+      report?.(t('Если включен блокировщик, разрешите рекламу для ВКонтакте и попробуйте снова.'));
     }
   });
   return button;

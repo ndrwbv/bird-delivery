@@ -9,8 +9,11 @@ import { createRewardButton } from './vk-shift-reward.js';
 import Platform from '../platform/index.js';
 import { showGuide } from '../platform/vk-moderation-ui.js';
 
-let A, el, go, guide, courierCard, faceUrl = '';
+let A, el, go, balance, guide, courierCard, faceUrl = '';
 const $ = id => document.getElementById(id);
+const WALLET = 'dlv-msk-wallet';
+const rubles = new Intl.NumberFormat('ru', { maximumFractionDigits: 0 });
+const walletScale = () => Platform.store.get('dlv-money-x8', 0) ? 1 : MONEY_K;
 
 export function init (api) {
   A = api;
@@ -23,6 +26,7 @@ function build () {
   el.innerHTML = `
     <div class="crm-top">
       <div class="crm-head"><img class="crm-mark" src="./brand/logo-px.png" alt=""><div class="crm-logo"></div></div>
+      <div class="vk-menu-balance"><span></span><strong></strong></div>
     </div>
     <div class="crm-sky"></div>
     <div class="vk-start-actions">
@@ -40,6 +44,8 @@ function build () {
     <div class="crm-meta"><div class="crm-ver"></div></div>
   `;
   go = el.querySelector('[data-a="go"]');
+  el.querySelector('.vk-menu-balance span').textContent = t('Баланс');
+  balance = el.querySelector('.vk-menu-balance strong');
   for (const button of el.querySelectorAll('button[data-a]')) {
     button.addEventListener('click', () => activate(button.dataset.a));
   }
@@ -58,10 +64,17 @@ function build () {
 function grantMenuReward (amount) {
   const store = Platform.store;
   // Until the game migrates an older wallet, its balance uses the old scale.
-  const wallet = 'dlv-msk-wallet';
-  const value = store.get('dlv-money-x8', 0) ? amount : amount / MONEY_K;
-  store.set(wallet, (+store.get(wallet, 0) || 0) + value);
+  store.set(WALLET, readWallet() + amount / walletScale());
   store.flush();
+  refreshBalance();
+}
+
+function readWallet () {
+  return Number(Platform.store.get(WALLET, 0)) || 0;
+}
+
+function refreshBalance () {
+  balance.textContent = t('{amount} ₽', { amount: rubles.format(readWallet() * walletScale()) });
 }
 
 function activate (action) {
@@ -83,6 +96,7 @@ function activate (action) {
 export function show () {
   if (!A) return;
   if (!el) build();
+  refreshBalance();
   const logo = ($('big-t').textContent || t('Птица Пицца')).trim();
   el.querySelector('.crm-logo').replaceChildren(...logo.split(/\s+/).map(word => {
     const line = document.createElement('span');
