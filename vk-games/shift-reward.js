@@ -1,7 +1,7 @@
 import Platform from '../platform/index.js';
 import { t } from '../i18n/index.js';
 
-const BONUS = 3000;
+const BONUS = 500;
 
 export function createRewardButton (grant, report) {
   const button = document.createElement('button');
