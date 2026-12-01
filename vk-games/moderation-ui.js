@@ -1,7 +1,7 @@
 import { privacy, sectionsHTML, SUPPORT, terms, TERMS_VERSION } from './vk-legal.mjs';
 import './vk-moderation.css';
 
-const CONSENT = 'bird-vk:accepted';
+const LOCAL_CONSENT = 'bird-vk:accepted:local';
 
 function sheet (title, body, dismissible = false) {
   const dialog = document.createElement('dialog');
@@ -19,11 +19,12 @@ function sheet (title, body, dismissible = false) {
 const details = doc => '<details><summary>' + doc.title + '</summary>' + sectionsHTML(doc) + '</details>';
 const support = '<a href="' + SUPPORT + '" target="_blank" rel="noopener noreferrer">Поддержка игры</a>';
 
-export async function confirmConsent (scope, inVK) {
-  try {
-    const accepted = scope && JSON.parse(localStorage.getItem(CONSENT + ':' + scope));
-    if (accepted?.version === TERMS_VERSION && Number.isSafeInteger(accepted.at)) return accepted;
-  } catch { /* Storage may be blocked inside a frame. */ }
+export async function confirmConsent (inVK) {
+  if (!inVK) {
+    try {
+      if (JSON.parse(localStorage.getItem(LOCAL_CONSENT))?.version === TERMS_VERSION) return;
+    } catch { /* Storage may be blocked by the browser. */ }
+  }
   return new Promise(resolve => {
     const dialog = sheet('Птица Пицца · 12+',
       (inVK ? '<p>Игра использует ID аккаунта ВКонтакте, чтобы узнавать ваш прогресс на разных устройствах.</p>' :
@@ -35,10 +36,11 @@ export async function confirmConsent (scope, inVK) {
     const button = dialog.querySelector('button');
     accept.onchange = () => { button.disabled = !accept.checked; };
     button.onclick = () => {
-      const consent = { version: TERMS_VERSION, at: Date.now() };
-      try { if (scope) localStorage.setItem(CONSENT + ':' + scope, JSON.stringify(consent)); } catch { /* One session still works. */ }
+      if (!inVK) {
+        try { localStorage.setItem(LOCAL_CONSENT, JSON.stringify({ version: TERMS_VERSION })); } catch { /* One session still works. */ }
+      }
       dialog.close();
-      resolve(consent);
+      resolve();
     };
   });
 }

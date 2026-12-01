@@ -1,12 +1,13 @@
 import bridge from '@vkontakte/vk-bridge';
 import { decode, hardenPage, localBoard, pauseHub } from './common.js';
 import { connectSave, createStorage, vkRequest } from './vk-cloud-save.js';
+import { TERMS_VERSION } from './vk-legal.mjs';
 import { chooseSave, confirmConsent, loadingError, syncStatus } from './vk-moderation-ui.js';
 
 const hub = pauseHub();
 let storage;
 let cloud;
-let consentScope;
+let consentScope = 'local';
 const store = {
   get (key, fallback) {
     try {
@@ -84,25 +85,31 @@ const Platform = {
     });
     // VK needs the Init message before the player can interact with our consent dialog.
     const bridgeReady = embedded ? deadline(bridge.send('VKWebAppInit'), 4000).catch(() => null) : null;
-    const viewer = params.get('vk_user_id');
-    consentScope = inVK ? (/^[0-9]{1,20}$/.test(viewer ?? '') ? viewer : null) : 'local';
-    const consent = await confirmConsent(consentScope, inVK);
-    if (!inVK) { storage = createStorage('bird-vk:local:'); return; }
+    if (!inVK) {
+      await confirmConsent(false);
+      storage = createStorage('bird-vk:local:');
+      return;
+    }
 
     try {
       let launch = params;
       if (!launch.has('sign') && embedded) {
-        const data = (await bridgeReady)?.result && await deadline(bridge.send('VKWebAppGetLaunchParams'), 2000);
+        await bridgeReady;
+        const data = await deadline(bridge.send('VKWebAppGetLaunchParams'), 2000);
         if (!data?.sign) throw Object.assign(new Error('No VK launch parameters'), { status: 401 });
         launch = new URLSearchParams(Object.entries(data).filter(([key]) => key === 'sign' || key.startsWith('vk_')));
       }
-      const session = await vkRequest('session', 'POST', { launch: launch.toString(), consent });
+      const request = { launch: launch.toString() };
+      let session = await vkRequest('session', 'POST', request);
+      if (session.consentRequired) {
+        await confirmConsent(true);
+        session = await vkRequest('session', 'POST', { ...request, consent: { version: TERMS_VERSION } });
+      }
+      consentScope = session.player;
       cloud = await connectSave(session, chooseSave, syncStatus);
       storage = cloud.storage;
       Platform.player.authorized = true;
-      if ((await bridgeReady)?.result) {
-        Platform.features.ads = (await deadline(bridge.supportsAsync('VKWebAppShowNativeAds'), 1500).catch(() => false)) === true;
-      }
+      Platform.features.ads = embedded;
     } catch (error) {
       const message = error.status === 401 ? 'Не удалось подтвердить вход. Закройте игру и снова откройте её из ВКонтакте.'
         : error.status === 503 ? 'Вход из ВКонтакте пока недоступен. Попробуйте позже.'
@@ -130,8 +137,7 @@ const Platform = {
     adPending = true;
     hub.pause('ad');
     try {
-      const available = await deadline(bridge.send('VKWebAppCheckNativeAds', reward), 5000);
-      if (!available?.result) return false;
+      // Start the show request from the player's click. An unavailable ad is handled by VK Bridge.
       const shown = await deadline(bridge.send('VKWebAppShowNativeAds', reward), 120000);
       return shown?.result === true;
     } catch {
