@@ -1,7 +1,7 @@
 import Platform from '../platform/index.js';
 import { t } from '../i18n/index.js';
 
-const BONUS = 500;
+const BONUS = 3000;
 
 export function addShiftReward ({ over, eligible, grant }) {
   over.querySelector('#ov-vk-reward')?.remove();
