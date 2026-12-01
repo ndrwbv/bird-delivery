@@ -3,27 +3,40 @@ import { t } from '../i18n/index.js';
 
 const BONUS = 3000;
 
-export function addShiftReward ({ over, eligible, grant }) {
-  over.querySelector('#ov-vk-reward')?.remove();
-  if (!eligible || !Platform.features.ads) return;
-
+export function createRewardButton (grant, report) {
   const button = document.createElement('button');
   button.type = 'button';
-  button.id = 'ov-vk-reward';
   button.className = 'pp-note';
-  button.textContent = t('Смотреть рекламу · +{amount} игровых ₽', { amount: BONUS });
+  const offer = t('Смотреть рекламу · +{amount} игровых ₽', { amount: BONUS });
+  button.textContent = offer;
   button.addEventListener('click', async () => {
     if (button.disabled) return;
+    report?.('');
     button.disabled = true;
     button.textContent = t('Загружаем рекламу…');
     const watched = await Platform.showRewarded();
     if (watched) {
       grant(BONUS);
-      button.textContent = t('+{amount} игровых ₽ в копилке', { amount: BONUS });
+      const credited = t('+{amount} игровых ₽ в копилке', { amount: BONUS });
+      if (report) {
+        report(credited);
+        button.textContent = offer;
+        button.disabled = false;
+      } else {
+        button.textContent = credited;
+      }
     } else {
       button.disabled = false;
       button.textContent = t('Реклама недоступна · повторить');
     }
   });
+  return button;
+}
+
+export function addShiftReward ({ over, eligible, grant }) {
+  over.querySelector('#ov-vk-reward')?.remove();
+  if (!eligible || !Platform.features.ads) return;
+  const button = createRewardButton(grant);
+  button.id = 'ov-vk-reward';
   over.querySelector('#ov-menu').before(button);
 }

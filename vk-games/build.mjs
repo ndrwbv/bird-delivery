@@ -26,7 +26,7 @@ try {
   copyFileSync(join(edition, 'package.json'), join(stage, 'package.json'));
   copyFileSync(join(edition, 'vite.config.mjs'), join(stage, 'vite.config.mjs'));
   symlinkSync(join(edition, 'node_modules'), join(stage, 'node_modules'), 'junction');
-  for (const file of ['game.patch', 'menu.patch', 'look.patch', 'neighborhood.patch', 'moderation.patch', 'entry.patch']) {
+  for (const file of ['game.patch', 'menu.patch', 'look.patch', 'neighborhood.patch', 'entry.patch']) {
     run('git', ['apply', '--whitespace=nowarn', join(edition, file)], stage);
   }
   copyFileSync(join(edition, 'menu.js'), join(stage, 'src', 'game', 'menu.js'));

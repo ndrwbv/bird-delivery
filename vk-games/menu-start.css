@@ -16,3 +16,5 @@
 }
 .vk-start-options { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; padding: 0 8px; }
 .vk-start-options .pp-note { min-height: 36px; }
+.vk-reward-status { padding: .3em .7em; }
+.vk-reward-status:empty { display: none; }

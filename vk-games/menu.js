@@ -1,9 +1,11 @@
-/* Главное меню VK: одна кнопка смены в исходном бумажном оформлении. */
+/* Главное меню VK открывается до сборки города. */
 import { STARTUP } from './startuptrace.js';
 import './menu.css';
 import './vk-menu-start.css';
 import { t } from '../i18n/index.js';
 import * as UPD from './update.js';
+import { MONEY_K } from './econ.js';
+import { createRewardButton } from './vk-shift-reward.js';
 import Platform from '../platform/index.js';
 import { showGuide } from '../platform/vk-moderation-ui.js';
 
@@ -41,11 +43,29 @@ function build () {
   for (const button of el.querySelectorAll('button[data-a]')) {
     button.addEventListener('click', () => activate(button.dataset.a));
   }
+  if (Platform.features.ads) {
+    const status = document.createElement('span');
+    status.className = 'vk-reward-status pp-note';
+    status.setAttribute('role', 'status');
+    const reward = createRewardButton(grantMenuReward, message => { status.textContent = message; });
+    const options = el.querySelector('.vk-start-options');
+    options.append(reward);
+    options.after(status);
+  }
   $('big').append(el);
 }
 
+function grantMenuReward (amount) {
+  const store = Platform.store;
+  // Until the game migrates an older wallet, its balance uses the old scale.
+  const wallet = 'dlv-msk-wallet';
+  const value = store.get('dlv-money-x8', 0) ? amount : amount / MONEY_K;
+  store.set(wallet, (+store.get(wallet, 0) || 0) + value);
+  store.flush();
+}
+
 function activate (action) {
-  if ((A.canNavigate && !A.canNavigate()) || modal()) return;
+  if (Platform.paused || (A.canNavigate && !A.canNavigate()) || modal()) return;
   if (action === 'guide') {
     guide = showGuide(() => Platform.removeData());
     return;
