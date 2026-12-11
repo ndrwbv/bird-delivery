@@ -137,30 +137,21 @@
      x.fill();
      x.lineWidth = 1.5 * u;
      x.strokeStyle = PAPER_MAP.driverEdge;
-@@ -16424,6 +16424,7 @@
-       S.state = 'handover'; S.handT = 0.9;
-       addXP(o.ord && o.ord.bundle ? o.stops.length : 1);   // сборный: каждая пицца — заказ (рост курьера, econ.js BUNDLE)
-       S.done = (S.done || 0) + 1;
-+      if (deliveredN > 0 && !S.ride && !o.tut && o.ord?.type !== 'staff') S.vkTripDelivered = true;
-       if (o.ord) {
-         const beforeCompletion = S.money;
-         ORD.delivered(o, st, onTime);              // authoritative independent bonus stays in orders.js
-@@ -16442,6 +16443,10 @@
-     // без попапа «молодец!»: похвалу и так видно по деньгам
-     S.coffeeNext = chance(0.45) && NOS.tank < 0.95;
-     Snd.fx('back', s => s.blip(600, 0.12, 'square', 0.13));
-+    if (S.vkTripDelivered) {
-+      S.vkTripDelivered = false;
-+      void Platform.showInterstitial();
-+    }
-   }
- }
- 
-@@ -17168,6 +17173,7 @@
-   carStats();
-   Snd.starter();                                  // стартер: «вжжж-вжжж» и мотор схватывает (motor.js)
-   RECENT.length = 0;
-+  S.vkTripDelivered = false;
-   S.done = 0; S.mealDone = 0; S.meals = 0; S.tipMul = 1; S.nosEff = 1; S.mealTime = 0; S.side = null;
-   hideChoice();
-   THIEF.cd = rand(35, 60);
+--- a/src/game/career.js
++++ b/src/game/career.js
+@@ -22,6 +22,7 @@
+ import * as MEAL from './mealchat.js';
+ import * as GARAGE from './garage.js';
+ import * as CL from '../platform/crashlog.js';   // метки переходов: гараж (0п48)
++import Platform from '../platform/index.js';
+ import { PIGGY } from './shiftcash.js';           // копилка — та же свинья, что на хаде и в гараже
+ import { heroName } from './playername.js';
+ import * as MENU from './menu.js';
+@@ -571,6 +572,7 @@
+   // пока чек печатается — штампа и пометок не видно и не нажать (любое нажатие — «допечатать сразу»)
+   ov.classList.add('wait');
+   ov.hidden = false;
++  if (wasOn && (full || why === 'смена окончена') && S.delivered > 0) void Platform.showInterstitial();
+   const opened = DIST.has() && SH.opened >= 0 ? t(DIST.list()[SH.opened].name) : '';
+   const seal = wasOn ? sealOf(why, full, SH.mood) : null;
+   const total = (S.money || 0) + (SH.bonus || 0) + (SH.win || 0);

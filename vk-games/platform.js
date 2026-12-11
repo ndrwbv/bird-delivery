@@ -85,7 +85,7 @@ const Platform = {
   id: 'vk',
   lang: 'ru',
   langChosen: true,
-  features: { ads: false, tripAds: true, leaderboard: 'local', externalLinks: false, nameInput: false, gore: false, adult: false, quit: false },
+  features: { ads: false, shiftEndAds: true, leaderboard: 'local', externalLinks: false, nameInput: false, gore: false, adult: false, quit: false },
   get storage () { return storage; },
   store,
   player: { name: '', avatar: '', authorized: false, async auth () { return false; } },
@@ -152,7 +152,7 @@ const Platform = {
   gameplayStart () {},
   gameplayStop () {},
   showInterstitial () {
-    if (!Platform.features.tripAds || hub.paused || performance.now() - lastAdEnded < INTERSTITIAL_GAP_MS) return;
+    if (!Platform.features.shiftEndAds || hub.paused || performance.now() - lastAdEnded < INTERSTITIAL_GAP_MS) return;
     return showNativeAd('interstitial');
   },
   showRewarded () {
