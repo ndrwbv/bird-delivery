@@ -2,6 +2,8 @@
 const WIDTH = 144, HEIGHT = 54, DRIVER_Y = 34;
 const SCALE = 0.14, RANGE = 580, FRAME_MS = 40, MAX_PIXELS = 1280;
 
+const PIN_FILL = '#dc2152', PIN_EDGE = '#4d102a', PIN_LIGHT = '#fff8ef';
+
 export const MAP_INK = {
   houseFill: '#49332348',
   houseEdge: '#f0c19f70',
@@ -16,7 +18,7 @@ export const PAPER_MAP = {
   path: '#ad906b', sidewalk: '#c9ad84', mainRoad: '#fff8e4', road: '#f9ecce',
   crossing: '#c0a179', houseFill: '#ccb28f', houseEdge: '#9a7352',
   label: '#6b4830', rail: '#a5886d', railTie: '#f1d8b1', boundary: '#9b714f',
-  closed: '#8a6b4e38', order: '#b33524', route: '#e95424', routeEdge: '#fff8e5',
+  closed: '#8a6b4e38', route: '#e95424', routeEdge: '#fff8e5',
   driver: '#543123', driverEdge: '#fff4d9',
 };
 
@@ -50,6 +52,32 @@ export function drawDriver (ctx, x, y, angle = 0, scale = 1, ink = MAP_INK) {
   ctx.restore();
 }
 
+export function drawDestination (ctx, x, y, scale = 1) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.bezierCurveTo(-3, -3, -4.1, -5, -4.1, -7);
+  ctx.arc(0, -7, 4.1, Math.PI, 0);
+  ctx.bezierCurveTo(4.1, -5, 3, -3, 0, 0);
+  ctx.closePath();
+  ctx.fillStyle = PIN_FILL;
+  ctx.fill();
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = PIN_EDGE;
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+  ctx.strokeStyle = PIN_LIGHT;
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, -7, 1.45, 0, Math.PI * 2);
+  ctx.fillStyle = PIN_LIGHT;
+  ctx.fill();
+  ctx.restore();
+}
+
 function buildingShape ({ p }) {
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const [x, z] of p) {
@@ -59,14 +87,19 @@ function buildingShape ({ p }) {
   return { p, x0, z0, x1, z1 };
 }
 
-export function createMinimap (canvas, outerCanvas, buildings) {
-  canvas.width = WIDTH * 2;
-  canvas.height = HEIGHT * 2;
-  outerCanvas.width = canvas.width;
-  outerCanvas.height = canvas.height;
+export function createMinimap (canvas, outerCanvas, markerCanvas, buildings) {
   const outer = outerCanvas.getContext('2d');
   const ctx = canvas.getContext('2d');
-  ctx.scale(2, 2);
+  const markers = markerCanvas.getContext('2d');
+  function resize (width) {
+    const height = Math.round(width * HEIGHT / WIDTH);
+    for (const layer of [canvas, outerCanvas, markerCanvas]) {
+      layer.width = width;
+      layer.height = height;
+    }
+    for (const layer of [ctx, markers]) layer.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0);
+  }
+  resize(WIDTH * 2);
   const houses = buildings.filter(b => b.p.length >= 3).map(buildingShape);
   let lastFrame = -Infinity, lastX, lastZ, lastHeading, lastRoute, lastTarget, lastFirstShift;
   let visible = false, resized = false;
@@ -75,9 +108,7 @@ export function createMinimap (canvas, outerCanvas, buildings) {
     if (!width) return;
     const pixels = Math.min(MAX_PIXELS, Math.round(width * Math.min(2, window.devicePixelRatio || 1)));
     if (pixels === canvas.width) return;
-    canvas.width = outerCanvas.width = pixels;
-    canvas.height = outerCanvas.height = Math.round(pixels * HEIGHT / WIDTH);
-    ctx.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / HEIGHT, 0, 0);
+    resize(pixels);
     resized = true;
   });
   observer.observe(canvas);
@@ -91,6 +122,7 @@ export function createMinimap (canvas, outerCanvas, buildings) {
     };
 
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
+    markers.clearRect(0, 0, WIDTH, HEIGHT);
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     ctx.lineWidth = 0.85;
@@ -133,8 +165,10 @@ export function createMinimap (canvas, outerCanvas, buildings) {
         strokeRoute(ctx, path, lineWidth, outlineWidth);
       }
       ctx.setLineDash([]);
+      const [tx, ty] = project(target.x, target.z);
+      if (tx >= 0 && tx <= WIDTH && ty >= 0 && ty <= HEIGHT) drawDestination(markers, tx, ty);
     }
-    drawDriver(ctx, x, y, 0, firstShift ? 1.28 : 1);
+    drawDriver(markers, x, y, 0, firstShift ? 1.28 : 1);
   }
 
   return (show, car, target, route, firstShift) => {

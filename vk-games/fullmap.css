@@ -44,7 +44,7 @@ html[data-map] body #fullmap {
 #fullmap .fm-leg em { font-style: normal; }
 #fullmap .fm-leg i { animation: none; box-shadow: none; }
 #fullmap .lg-me { background: #543123; border: 0; clip-path: polygon(50% 0, 95% 100%, 50% 76%, 5% 100%); }
-#fullmap .lg-to { background: #b33524; border: 1px solid var(--pp-ink); border-radius: 50%; transform: none; }
+#fullmap .fm-leg .lg-to { background: #dc2152; border: 1px solid #fff8ef; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: 0 0 0 1px #4d102a; }
 #fullmap :is(.lg-route, .lg-dodo) { background: #e95424; }
 #fullmap .fm-legbtn { display: none; }
 @media (max-width: 570px) {

@@ -1,0 +1,166 @@
+--- a/src/game/econ.js
++++ b/src/game/econ.js
+@@ -32,9 +32,9 @@
+      (меньше 1 — быстрее). Первые смены игрока — короткие, потом средние, потом длинные (RAMP):
+      смены 1—3 короткие, 4—8 средние, с 9-й — длинные. */
+   LENGTHS: [
+-    { id: 'short', slow: 0.65 },   // 369 × 0,65 ≈ 240 с ≈ 4 мин: 3 близких заказа разминки (~1 мин каждый) + запас
+-    { id: 'medium', slow: 1 },     // ≈ 369 с ≈ 6 мин
+-    { id: 'long', slow: 1.3 },     // ≈ 480 с ≈ 8 мин
++    { id: 'short', slow: 0.49 },  // VK: 3 мин
++    { id: 'medium', slow: 0.65 }, // VK: 4 мин
++    { id: 'long', slow: 0.81 },   // VK: 5 мин
+   ],
+   RAMP: [3, 8],                // сколько смен уже отыграно → короткая, до скольки — средняя
+   /* ENV.t → час (29 = 5:00, 33 = 9:00 следующего дня). 02.10.2026: добавлен отрезок 5:00—9:00 —
+@@ -57,7 +57,7 @@
+         Развоза коллег в конце дневной нет (он — ночью, полночь). */
+   TEMPO: { DUSK: 1.5, NIGHT: 2, DAWN: 1.5 },
+   CONT_BEFORE_H: 12,
+-  DAY: { id: 'day', slow: 0.85, T_END: 0.60, FROM: 2, EVERY: 3 },
++  DAY: { id: 'day', slow: 0.58, T_END: 0.60, FROM: 2, EVERY: 3 }, // VK: 2 мин 30 с
+   LUNCH_H: 14,                 // обед — в 14:00, один раз
+   EVENING_H: 18,               // «вечер» для бандитских районов
+ };
+@@ -248,7 +248,9 @@
+ export const ERRAND = {
+   FROM_SHIFT: 1,
+   FROM_DONE: 1,
+-  EVERY_N: [2, 3],
++  EVERY_N: [1, 2],
++  MIN_GAP: 1,
++  QUIET_S: 15,
+   SHOP_MEM: 3,
+ };
+ /* ── что нравится игроку (17.10.2026, автор 12.10: «если часто отказывает, то надо пореже их показывать»; likes.js,
+--- a/src/game/orders.js
++++ b/src/game/orders.js
+@@ -1092,7 +1092,7 @@
+   // поручение по таймеру (errandStep): подошёл срок — просит этот клиент (и когда опоздал); после разговора у двери
+   // (doorstep.js), у сюжетного, на фестивале и без магазина рядом — не просит, попросит следующий
+   errandCount(sp);                                        // заказ отдан — счёт заказов до поручения (раз в 2—3 заказа)
+-  if (ERR.due) {
++  if (ERR.due && errOn() && sp.type !== 'staff') {
+     const no = sp.story ? 'сюжет' : sp.fest ? 'фестиваль' : S.ride ? 'покататься' : st.talk ? 'разговор у двери' : st.odd && st.odd !== 'shout' ? 'сценка у двери: ' + st.odd
+       : !(st.persons[0] && st.peds[0] && !st.peds[0].dead) ? 'нет клиента' : !DIRECTOR.can('errand') ? 'режиссёр: ' + DIRECTOR.DEBUG.why('errand') : !offerSide(st.peds[0], st.persons[0]) ? 'нет магазина' : '';
+     if (no) { ERR.miss.push(no); if (ERR.miss.length > 30) ERR.miss.shift(); } else errandDone();
+@@ -1115,7 +1115,7 @@
+ const errGap = () => {
+   const N = ECON.ERRAND.EVERY_N, k = LIKES.slow('err');
+   ERR.k = k;
+-  return Math.max(2, Math.round((N[0] + Math.floor(Math.random() * (N[1] - N[0] + 1))) * k));
++  return Math.max(ECON.ERRAND.MIN_GAP, Math.round((N[0] + Math.floor(Math.random() * (N[1] - N[0] + 1))) * k));
+ };
+ function errandStep (dt) {
+   if (DLG.isOpen()) return;                               // идёт разговор — часы журнала стоят
+@@ -1135,7 +1135,9 @@
+ function errWant () {
+   const o = S && S.order, sp = o && o.ord;
+   if (!sp || sp.story || sp.type === 'staff' || sp.fest || (o.stops && o.idx < o.stops.length - 1)) return false;
+-  return (ERR.due || (ERR.gap > 0 && ERR.since + 1 >= ERR.gap)) && errOn();
++  if (!errOn()) return false;
++  if (!ERR.gap) ERR.gap = errGap();
++  return ERR.due || ERR.since + 1 >= ERR.gap;
+ }
+ function errandDone () {
+   ERR.due = false;
+--- a/src/game/director.js
++++ b/src/game/director.js
+@@ -113,13 +113,12 @@
+ 
+ function why (kind) {
+   if ((kind === 'mini' || kind === 'odd') && errWants()) return 'вручение — под поручение';
+-  if (kind === 'mini') return RHY.why('mini');     // мини-игра у клиента: часы doorstep.js подошли — ждёт, пока ритм пустит
++  if (kind === 'mini' || kind === 'errand') return RHY.why(kind); // VK: поручения со второй смены, включая первый заказ
+   const tier = KINDS[kind];
+   if (!tier) return '';                            // незнакомое — не сдерживаем
+   if (tier === 'light' && ST.ride) return count('light') >= C.MAX.light ? 'лёгких уже ' + C.MAX.light : '';
+   if (SES.n < C.OPEN[tier]) return 'рано: доставок ' + SES.n + ' из ' + C.OPEN[tier];
+   if (PLANNED.includes(kind) && SES.shifts < C.PLANNED_SHIFT) return 'первая смена сессии';
+-  if (kind === 'errand') return RHY.why('errand');
+   if (tier === 'story') return '';
+   if (count(tier) >= C.MAX[tier]) return tier + ' уже идёт: ' + ACT.filter(e => e.tier === tier).map(e => e.kind).join(', ');
+   if (ST.pause > 0 && (tier === 'major' || tier === 'medium')) return 'пауза после крупного ' + Math.ceil(ST.pause) + ' с';
+--- a/src/game/rhythm.js
++++ b/src/game/rhythm.js
+@@ -32,7 +32,7 @@
+    Из game.js (через director): planned('mini') — мини-игра помечена у заказа (doorstep.js plan).
+    Отладка: __dlv.RHY — state, log (журнал смены по минутам), why(kind), plan (заказы смены).
+    ────────────────────────────────────────────────────────────────────────── */
+-import { RHYTHM as C } from './econ.js';
++import { ERRAND, RHYTHM as C } from './econ.js';
+ import * as DIST from './districts.js';
+ 
+ let A = null;          // { Store, S, career, quick(), doorOn(), errAsked() } — из game.js через director.init
+@@ -188,12 +188,13 @@
+ /* почему событие kind сейчас нельзя ('' — можно). kind: meet | mini | errand | scene | light */
+ export function why (kind) {
+   if (!R.on) return '';
+-  if (R.role === '' || R.role === 'open') return 'ритм: первый заказ — без событий';
+-  // малые (мини-игра, поручение) ждут окно не дольше SMALL_GAP с после конца события
+-  const calm = small(kind) ? Math.min(R.quietTo, R.calmAt + (C.SMALL_GAP || 0)) : R.quietTo;
++  if (R.role === '' || (R.role === 'open' && kind !== 'errand')) return 'ритм: первый заказ — без событий';
++  // VK: поручение после другого события ждёт не дольше 15 секунд.
++  const gap = kind === 'errand' ? ERRAND.QUIET_S : C.SMALL_GAP;
++  const calm = small(kind) ? Math.min(R.quietTo, R.calmAt + gap) : R.quietTo;
+   if (R.t < calm - (kind === 'meet' || kind === 'mini' ? C.AHEAD : 0)) return 'ритм: окно «покататься» ещё ' + Math.ceil(calm - R.t) + ' с';
+   if (kind === 'light') return '';
+-  if (R.role === 'last') return 'ритм: последний заказ — лёгкий';
++  if (R.role === 'last' && kind !== 'errand') return 'ритм: последний заказ — лёгкий';
+   if (R.act.length) return 'ритм: идёт ' + R.act.join(', ');
+   if (R.last === R.n) return 'ритм: на этом заказе событие уже было';
+   if (kind === 'meet' && R.n - R.last < 2) return 'ритм: событие было на прошлом заказе';
+--- a/src/game/game.js
++++ b/src/game/game.js
+@@ -147,7 +147,7 @@
+ import * as ORD from './orders.js';
+ import * as VKHUD from './vk-hud.js';
+ import './fmlegend.js';
+-import { PAPER_MAP, drawDriver, strokeRoute } from './vk-minimap.js';
++import { PAPER_MAP, drawDestination, drawDriver, strokeRoute } from './vk-minimap.js';
+ import * as VKNEIGHBORHOOD from './vk-neighborhood.js';
+ import * as HANDOFF from './handover.js';
+ import * as PAYVIS from './payfx.js';
+@@ -14661,11 +14661,11 @@
+   if (CAREER) AUTO.mapMark(x, fmX, fmZ, u);       // гараж Дяди Жени
+   if (CAREER) RAID.mapMark(x, fmX, fmZ, u);       // налёт на точку — мигает (raid.js)
+   if (MAPW.MAP_DOTS.length) MAPW.drawMapDots(x, fmX, fmZ, s);      // ?mapcheck: проблемы карты
+-  eachTarget((wx, wz, main, kind) => {
+-    if (kind === 'home' && PIZZA) return;
++  eachTarget((wx, wz, main) => {
++    if (main) { drawDestination(x, fmX(wx), fmZ(wz), 1.55 * u); return; }
+     x.beginPath();
+-    x.arc(fmX(wx), fmZ(wz), (main ? 5 : 3.2) * u, 0, Math.PI * 2);
+-    x.fillStyle = main ? PAPER_MAP.order : PAPER_MAP.houseEdge;
++    x.arc(fmX(wx), fmZ(wz), 3.2 * u, 0, Math.PI * 2);
++    x.fillStyle = PAPER_MAP.houseEdge;
+     x.fill();
+     x.lineWidth = 1.5 * u;
+     x.strokeStyle = PAPER_MAP.driverEdge;
+@@ -16424,6 +16424,7 @@
+       S.state = 'handover'; S.handT = 0.9;
+       addXP(o.ord && o.ord.bundle ? o.stops.length : 1);   // сборный: каждая пицца — заказ (рост курьера, econ.js BUNDLE)
+       S.done = (S.done || 0) + 1;
++      if (deliveredN > 0 && !S.ride && !o.tut && o.ord?.type !== 'staff') S.vkTripDelivered = true;
+       if (o.ord) {
+         const beforeCompletion = S.money;
+         ORD.delivered(o, st, onTime);              // authoritative independent bonus stays in orders.js
+@@ -16442,6 +16443,10 @@
+     // без попапа «молодец!»: похвалу и так видно по деньгам
+     S.coffeeNext = chance(0.45) && NOS.tank < 0.95;
+     Snd.fx('back', s => s.blip(600, 0.12, 'square', 0.13));
++    if (S.vkTripDelivered) {
++      S.vkTripDelivered = false;
++      void Platform.showInterstitial();
++    }
+   }
+ }
+ 
+@@ -17168,6 +17173,7 @@
+   carStats();
+   Snd.starter();                                  // стартер: «вжжж-вжжж» и мотор схватывает (motor.js)
+   RECENT.length = 0;
++  S.vkTripDelivered = false;
+   S.done = 0; S.mealDone = 0; S.meals = 0; S.tipMul = 1; S.nosEff = 1; S.mealTime = 0; S.side = null;
+   hideChoice();
+   THIEF.cd = rand(35, 60);

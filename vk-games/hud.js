@@ -43,8 +43,10 @@ export function init (radar, left, right, buildings, onPause, onAccept) {
   nav.setAttribute('aria-label', nav.title);
   nav.hidden = true;
   nav.innerHTML = '<canvas class="vk-minimap vk-minimap-outer" aria-hidden="true"></canvas>' +
-    '<canvas class="vk-minimap vk-minimap-center" aria-hidden="true"></canvas>';
-  updateMinimap = createMinimap(nav.lastElementChild, nav.firstElementChild, buildings);
+    '<canvas class="vk-minimap vk-minimap-center" aria-hidden="true"></canvas>' +
+    '<canvas class="vk-minimap" aria-hidden="true"></canvas>';
+  const [outer, center, markers] = nav.children;
+  updateMinimap = createMinimap(center, outer, markers, buildings);
 
   clock = document.createElement('div');
   clock.className = 'vk-countdown';

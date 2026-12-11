@@ -61,12 +61,31 @@ function lockPageZoom () {
 }
 
 let adPending = false;
-const reward = { ad_format: 'reward' };
+let lastAdEnded = -Infinity;
+const INTERSTITIAL_GAP_MS = 60_000;
+
+async function showNativeAd (format) {
+  if (!Platform.features.ads || adPending) return false;
+  adPending = true;
+  hub.pause('ad');
+  try {
+    const timeout = format === 'interstitial' ? 45_000 : 120_000;
+    const shown = await deadline(bridge.send('VKWebAppShowNativeAds', { ad_format: format }), timeout);
+    return shown?.result === true;
+  } catch {
+    return false;
+  } finally {
+    lastAdEnded = performance.now();
+    adPending = false;
+    hub.resume('ad');
+  }
+}
+
 const Platform = {
   id: 'vk',
   lang: 'ru',
   langChosen: true,
-  features: { ads: false, leaderboard: 'local', externalLinks: false, nameInput: false, gore: false, adult: false, quit: false },
+  features: { ads: false, tripAds: true, leaderboard: 'local', externalLinks: false, nameInput: false, gore: false, adult: false, quit: false },
   get storage () { return storage; },
   store,
   player: { name: '', avatar: '', authorized: false, async auth () { return false; } },
@@ -132,20 +151,12 @@ const Platform = {
   setLang () {},
   gameplayStart () {},
   gameplayStop () {},
-  async showRewarded () {
-    if (!Platform.features.ads || adPending) return false;
-    adPending = true;
-    hub.pause('ad');
-    try {
-      // Start the show request from the player's click. An unavailable ad is handled by VK Bridge.
-      const shown = await deadline(bridge.send('VKWebAppShowNativeAds', reward), 120000);
-      return shown?.result === true;
-    } catch {
-      return false;
-    } finally {
-      adPending = false;
-      hub.resume('ad');
-    }
+  showInterstitial () {
+    if (!Platform.features.tripAds || hub.paused || performance.now() - lastAdEnded < INTERSTITIAL_GAP_MS) return;
+    return showNativeAd('interstitial');
+  },
+  showRewarded () {
+    return showNativeAd('reward');
   },
 
   onPause: hub.onPause,
