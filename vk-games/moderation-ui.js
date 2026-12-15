@@ -1,7 +1,8 @@
-import { privacy, sectionsHTML, SUPPORT, terms, TERMS_VERSION } from './vk-legal.mjs';
+import { privacy, sectionsHTML, SUPPORT, terms } from './vk-legal.mjs';
 import './vk-moderation.css';
 
 const LOCAL_CONSENT = 'bird-vk:accepted:local';
+const LOCAL_CONSENT_VERSION = '2026-11-17';
 
 function sheet (title, body, dismissible = false) {
   const dialog = document.createElement('dialog');
@@ -22,12 +23,12 @@ const support = '<a href="' + SUPPORT + '" target="_blank" rel="noopener norefer
 export async function confirmConsent (inVK) {
   if (!inVK) {
     try {
-      if (JSON.parse(localStorage.getItem(LOCAL_CONSENT))?.version === TERMS_VERSION) return;
+      if (JSON.parse(localStorage.getItem(LOCAL_CONSENT))?.version === LOCAL_CONSENT_VERSION) return;
     } catch { /* Storage may be blocked by the browser. */ }
   }
   return new Promise(resolve => {
     const dialog = sheet('Птица Пицца · 12+',
-      (inVK ? '<p>Игра использует ID аккаунта ВКонтакте, чтобы узнавать ваш прогресс на разных устройствах.</p>' :
+      (inVK ? '<p>Игра использует ID аккаунта ВКонтакте для общего сохранения и собирает игровое время и этапы прохождения. В отчете видны только общие цифры.</p>' :
         '<p>При открытии игры по прямой ссылке прогресс сохраняется в этом браузере.</p>') +
       details(terms) + details(privacy) +
       '<label class="vk-consent"><input type="checkbox"> Принимаю пользовательское соглашение и политику конфиденциальности</label>' +
@@ -37,7 +38,7 @@ export async function confirmConsent (inVK) {
     accept.onchange = () => { button.disabled = !accept.checked; };
     button.onclick = () => {
       if (!inVK) {
-        try { localStorage.setItem(LOCAL_CONSENT, JSON.stringify({ version: TERMS_VERSION })); } catch { /* One session still works. */ }
+        try { localStorage.setItem(LOCAL_CONSENT, JSON.stringify({ version: LOCAL_CONSENT_VERSION })); } catch { /* One session still works. */ }
       }
       dialog.close();
       resolve();

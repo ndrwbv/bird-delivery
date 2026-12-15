@@ -1,0 +1,15 @@
+--- a/src/game/game.js
++++ b/src/game/game.js
+@@ -16523,2 +16523,5 @@
+     S.delivered += deliveredN;
++    if (deliveredN > 0 && CAREER && !S.freeRun && !QR.on() && o.ord?.type !== 'staff') {
++      Platform.analytics?.delivery(deliveredN);
++    }
+     ACH.deliver({ n: deliveredN, onTime, left, free: !!S.free, last: o.idx >= o.stops.length - 1, stops: o.stops.length,   // достижения (achievements.js)
+@@ -18016,2 +18019,6 @@
++if (CAREER) {
++  CAREERM.onShiftStart(() => { if (!QR.on()) Platform.analytics?.startShift(); });
++  CAREERM.onShiftEnd(result => Platform.analytics?.endShift(result));
++}
+ /* анонимная статистика (telemetry.js, docs/ANALYTICS.md): только взрослая версия, выключатель — настройки → игра */
+ TEL.init({ adult: ADULT, career: CAREER, S, playing: () => isPlaying() && !S.paused,

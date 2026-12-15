@@ -1,12 +1,14 @@
 import bridge from '@vkontakte/vk-bridge';
 import { decode, hardenPage, localBoard, pauseHub } from './common.js';
 import { connectSave, createStorage, vkRequest } from './vk-cloud-save.js';
+import { createAnalytics } from './vk-analytics.js';
 import { TERMS_VERSION } from './vk-legal.mjs';
 import { chooseSave, confirmConsent, loadingError, syncStatus } from './vk-moderation-ui.js';
 
 const hub = pauseHub();
 let storage;
 let cloud;
+let analytics;
 let consentScope = 'local';
 const store = {
   get (key, fallback) {
@@ -85,8 +87,9 @@ const Platform = {
   id: 'vk',
   lang: 'ru',
   langChosen: true,
-  features: { ads: false, shiftEndAds: true, leaderboard: 'local', externalLinks: false, nameInput: false, gore: false, adult: false, quit: false },
+  features: { analytics: false, ads: false, shiftEndAds: true, leaderboard: 'local', externalLinks: false, nameInput: false, gore: false, adult: false, quit: false },
   get storage () { return storage; },
+  get analytics () { return analytics; },
   store,
   player: { name: '', avatar: '', authorized: false, async auth () { return false; } },
   leaderboard: localBoard(store),
@@ -118,7 +121,7 @@ const Platform = {
         if (!data?.sign) throw Object.assign(new Error('No VK launch parameters'), { status: 401 });
         launch = new URLSearchParams(Object.entries(data).filter(([key]) => key === 'sign' || key.startsWith('vk_')));
       }
-      const request = { launch: launch.toString() };
+      const request = { launch: launch.toString(), version: TERMS_VERSION };
       let session = await vkRequest('session', 'POST', request);
       if (session.consentRequired) {
         await confirmConsent(true);
@@ -129,6 +132,8 @@ const Platform = {
       storage = cloud.storage;
       Platform.player.authorized = true;
       Platform.features.ads = embedded;
+      Platform.features.analytics = session.analytics === true;
+      if (Platform.features.analytics) analytics = createAnalytics(session.token, hub);
     } catch (error) {
       const message = error.status === 401 ? 'Не удалось подтвердить вход. Закройте игру и снова откройте её из ВКонтакте.'
         : error.status === 503 ? 'Вход из ВКонтакте пока недоступен. Попробуйте позже.'
@@ -141,6 +146,7 @@ const Platform = {
   async removeData () {
     if (cloud) await cloud.remove();
     else for (const key of storage.keys()) storage.removeItem(key);
+    analytics?.stop();
     try {
       if (consentScope) localStorage.removeItem('bird-vk:accepted:' + consentScope);
       localStorage.removeItem('bird-vk-crashlog');
@@ -149,8 +155,8 @@ const Platform = {
   },
   ready () {},
   setLang () {},
-  gameplayStart () {},
-  gameplayStop () {},
+  gameplayStart () { analytics?.gameplay(true); },
+  gameplayStop () { analytics?.gameplay(false); },
   showInterstitial () {
     if (!Platform.features.shiftEndAds || hub.paused || performance.now() - lastAdEnded < INTERSTITIAL_GAP_MS) return;
     return showNativeAd('interstitial');

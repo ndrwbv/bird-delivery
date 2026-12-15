@@ -35,7 +35,7 @@ export function createStorage (prefix, changed = () => {}) {
   };
 }
 
-export async function vkRequest (endpoint, method, body, token) {
+export async function vkRequest (endpoint, method, body, token, { keepalive = false } = {}) {
   const headers = {};
   if (body) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = 'Bearer ' + token;
@@ -44,7 +44,7 @@ export async function vkRequest (endpoint, method, body, token) {
   try {
     const response = await fetch(new URL(endpoint, API), {
       method, headers, body: body && JSON.stringify(body), signal: abort.signal,
-      credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store',
+      credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', keepalive,
     });
     if (!response.ok) throw Object.assign(new Error('VK save request failed'), { status: response.status });
     return await response.json();

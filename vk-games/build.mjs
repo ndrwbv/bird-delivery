@@ -26,13 +26,13 @@ try {
   copyFileSync(join(edition, 'package.json'), join(stage, 'package.json'));
   copyFileSync(join(edition, 'vite.config.mjs'), join(stage, 'vite.config.mjs'));
   symlinkSync(join(edition, 'node_modules'), join(stage, 'node_modules'), 'junction');
-  for (const file of ['game.patch', 'menu.patch', 'look.patch', 'neighborhood.patch', 'entry.patch', 'gameplay.patch']) {
+  for (const file of ['game.patch', 'menu.patch', 'look.patch', 'neighborhood.patch', 'entry.patch', 'gameplay.patch', 'analytics.patch']) {
     run('git', ['apply', '--whitespace=nowarn', join(edition, file)], stage);
   }
   copyFileSync(join(edition, 'menu.js'), join(stage, 'src', 'game', 'menu.js'));
   copyFileSync(join(edition, 'menu-start.css'), join(stage, 'src', 'game', 'vk-menu-start.css'));
   copyFileSync(join(edition, 'platform.js'), join(stage, 'src', 'platform', 'vk.js'));
-  for (const name of ['cloud-save.js', 'legal.mjs', 'moderation-ui.js', 'moderation.css']) {
+  for (const name of ['cloud-save.js', 'analytics.js', 'legal.mjs', 'moderation-ui.js', 'moderation.css']) {
     copyFileSync(join(edition, name), join(stage, 'src', 'platform', 'vk-' + name));
   }
   copyFileSync(join(edition, 'shift-reward.js'), join(stage, 'src', 'game', 'vk-shift-reward.js'));
