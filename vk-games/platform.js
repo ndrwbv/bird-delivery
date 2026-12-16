@@ -87,7 +87,7 @@ const Platform = {
   id: 'vk',
   lang: 'ru',
   langChosen: true,
-  features: { analytics: false, ads: false, shiftEndAds: true, leaderboard: 'local', externalLinks: false, nameInput: false, gore: false, adult: false, quit: false },
+  features: { analytics: false, purchaseAnalytics: false, ads: false, shiftEndAds: true, leaderboard: 'local', externalLinks: false, nameInput: false, gore: false, adult: false, quit: false },
   get storage () { return storage; },
   get analytics () { return analytics; },
   store,
@@ -133,7 +133,8 @@ const Platform = {
       Platform.player.authorized = true;
       Platform.features.ads = embedded;
       Platform.features.analytics = session.analytics === true;
-      if (Platform.features.analytics) analytics = createAnalytics(session.token, hub);
+      Platform.features.purchaseAnalytics = session.purchaseAnalytics === true;
+      if (Platform.features.analytics) analytics = createAnalytics(session.token, hub, Platform.features.purchaseAnalytics);
     } catch (error) {
       const message = error.status === 401 ? 'Не удалось подтвердить вход. Закройте игру и снова откройте её из ВКонтакте.'
         : error.status === 503 ? 'Вход из ВКонтакте пока недоступен. Попробуйте позже.'

@@ -1,8 +1,12 @@
 import { vkRequest } from './vk-cloud-save.js';
 
 const REPORT_MS = 20_000;
+const PURCHASE_BATCH = 64;
+const PURCHASE_KINDS = new Map([
+  ['car', 'car'], ['armor', 'upgrade'], ['engine', 'upgrade'], ['paint', 'paint'], ['repair', 'repair'],
+]);
 
-export function createAnalytics (token, hub) {
+export function createAnalytics (token, hub, purchaseAnalytics) {
   let playing = false;
   let suspended = false;
   let stopped = false;
@@ -11,6 +15,8 @@ export function createAnalytics (token, hub) {
   let inFlight = false;
   let queued = false;
   let sent = '';
+  let purchaseSequence = 0;
+  let pendingPurchases = [];
   const progress = { started: 0, deliveries: 0, ended: 0, full: 0 };
 
   function updateTime () {
@@ -24,12 +30,20 @@ export function createAnalytics (token, hub) {
     if (stopped) return;
     updateTime();
     const sample = { activeMs: Math.round(activeMs), ...progress };
+    const purchases = pendingPurchases.slice(0, PURCHASE_BATCH);
+    if (purchases.length) sample.purchases = purchases;
     const key = JSON.stringify(sample);
     if (key === sent) return;
     if (inFlight && !keepalive) { queued = true; return; }
     if (!keepalive) inFlight = true;
     vkRequest('analytics', 'PUT', sample, token, { keepalive })
-      .then(() => { sent = key; })
+      .then(() => {
+        sent = key;
+        if (!purchases.length) return;
+        const last = purchases.at(-1).seq;
+        pendingPurchases = pendingPurchases.filter(purchase => purchase.seq > last);
+        if (pendingPurchases.length && !keepalive) queued = true;
+      })
       .catch(error => { if (error.status === 401 || error.status === 403) stop(); })
       .finally(() => {
         if (keepalive) return;
@@ -68,6 +82,12 @@ export function createAnalytics (token, hub) {
     },
     startShift () { progress.started++; report(); },
     delivery (n) { progress.deliveries += n; report(); },
+    purchase (what) {
+      const kind = PURCHASE_KINDS.get(what);
+      if (!purchaseAnalytics || stopped || !kind) return;
+      pendingPurchases.push({ seq: ++purchaseSequence, at: Date.now(), kind });
+      report();
+    },
     endShift ({ full }) {
       progress.ended++;
       if (full) progress.full++;

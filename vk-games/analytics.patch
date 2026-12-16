@@ -13,3 +13,13 @@
 +}
  /* анонимная статистика (telemetry.js, docs/ANALYTICS.md): только взрослая версия, выключатель — настройки → игра */
  TEL.init({ adult: ADULT, career: CAREER, S, playing: () => isPlaying() && !S.paused,
+--- a/src/game/telemetry.js
++++ b/src/game/telemetry.js
+@@ -76,6 +76,7 @@
+ 
+ /* ── события ── */
+ export function ev (name, data) {
++  if (name === 'buy' && data?.price > 0) Platform.analytics?.purchase(data.what);
+   if (!ON) return;
+   Q.push([++seq, Date.now(), name, data == null ? null : data]);
+   if (Q.length > TEL.MAXQ) { Q.splice(0, Q.length - TEL.MAXQ); ST.dropped++; }
