@@ -1,5 +1,6 @@
 /* №0п68: земля над мощёным. ?oldland — прежний вариант для сравнения.
    Контур берём из тех же треугольников, которыми нарисовано покрытие. */
+import { FAST_WEB } from './photo/profile.js';
 import {createLandCover,intersectTriangle,intersectConvex} from './landcover.js';
 import {LAND_LIFT,landLift,shoreParts} from './landheight.js';
 import {landBoundary} from './landboundary.js';
@@ -9,7 +10,7 @@ import {landPaintEdges,shoreLine} from './landlayers.js';
 import {mergeLandPieces} from './landpieces.js';
 import {landSurfacePieces,SURFACE_STATS} from './landpatches.js';
 import {createLandCleaner,createLandRegionCleaner} from './landcleanpool.js';
-export const ON = typeof location!=='undefined'&&!new URLSearchParams(location.search).has('oldland');
+export const ON = !FAST_WEB && typeof location!=='undefined'&&!new URLSearchParams(location.search).has('oldland');
 export const LIFT=LAND_LIFT;
 export const cover=ON?createLandCover():null,green=ON?createLandCover():null;
 const rawLand=(x,z)=>green.height(x,z)>cover.height(x,z)||!cover.covered(x,z);

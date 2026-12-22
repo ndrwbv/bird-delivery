@@ -22,6 +22,7 @@ import './game/progressboot.css';
 import { pollPad } from './input/gamepad.js';
 import { makePadMenu } from './input/padmenu.js';
 import {selectAddressBoot17b} from './game/addressboot17b.js';
+import { FAST_WEB } from './game/photo/profile.js';
 import { primeWinterRoadWorker, takeWinterRoadWorker } from './game/winter-road-client.js';
 import { primeDeckShaders } from './game/landdata/deck-shaders-client.js';
 
@@ -132,6 +133,7 @@ if (launch) {
   document.body.classList.add('booting');
   boot?.classList.remove('gone');
 }
+if (FAST_WEB) primeWinterRoadWorker(() => STARTUP.mark('winterRoad.worker.ready'));
 useMap(await readMap());
 STARTUP.mark('map.ready', { mapId });
 document.documentElement.dataset.city = mapId;

@@ -82,6 +82,23 @@ const editorFiles = () => {
 };
 const sfxList = () => [fileList('sfx', () => sfxIndex()), fileList('music', () => sfxIndex(MUSIC_DIR))];
 
+// Fetch the large modules together while the web player chooses a language.
+// modulepreload keeps evaluation behind useMap() and the progress migration.
+const webStartup = {
+  name: 'web-startup',
+  apply: 'build',
+  transformIndexHtml (html, { path, bundle }) {
+    if (path !== '/index.html' || !bundle) return;
+    return Object.values(bundle)
+      .filter(chunk => chunk.type === 'chunk' && chunk.moduleIds.some(id =>
+        /\/src\/(?:game\/(?:game|menu)|maps\/seversk\/index)\.js$/.test(id)))
+      .map(chunk => ({
+        tag: 'link', injectTo: 'head',
+        attrs: { rel: 'modulepreload', crossorigin: true, href: './' + chunk.fileName },
+      }));
+  },
+};
+
 export default defineConfig(({ mode }) => {
   const repo=path.dirname(fileURLToPath(import.meta.url));
   const land = mode === 'steam' && process.env.BIRD_LAND_DATA_DIR
@@ -92,7 +109,7 @@ export default defineConfig(({ mode }) => {
   if(addresses&&process.env.BIRD_EDITOR)throw Error('Prepared addresses require the ordinary Steam build');
   return ({
   base: './',
-  plugins: [...(mode === 'yandex' ? [yandexSdk(), ...sfxList()] : [...sfxList(), editorFiles()]), ...(land ? [landPackagePlugin(land)] : []), ...(addresses?[addressPackagePlugin(addresses)]:[])],
+  plugins: [...(mode === 'web' ? [webStartup] : []), ...(mode === 'yandex' ? [yandexSdk(), ...sfxList()] : [...sfxList(), editorFiles()]), ...(land ? [landPackagePlugin(land)] : []), ...(addresses?[addressPackagePlugin(addresses)]:[])],
   define: { __BUILD__: JSON.stringify(buildLabel()), __RELEASE__: JSON.stringify(isRelease()), __LAND_PACKAGE_CATALOG__: JSON.stringify(land?.catalog || null), __LAND_SURFACE_CATALOG__: JSON.stringify(land?.surface || null), __DECK_SHADER_CATALOG__: JSON.stringify(land?.deckShaders || null), __CITY_SOURCE_BASE17B__:JSON.stringify(captureSource(repo).base), __ADDRESS_PACKAGE_CATALOG__:JSON.stringify(addresses?.catalog||null) },
   build: {
     target: 'es2022', outDir: 'dist/' + mode, assetsInlineLimit: 0, sourcemap: false, emptyOutDir: true,

@@ -80,7 +80,13 @@ export function createStartupTrace ({ enabled = false, now = () => performance.n
     if (!enabled || !latestRun || latestRun.controlAt !== null) return;
     latestRun.controlAt = now(); latestRun.control = data;
     mark('first.control', data);
-    if (!firstSnapshot) firstSnapshot = report();
+    if (!firstSnapshot) {
+      firstSnapshot = report();
+      if (import.meta.env?.MODE === 'web') {
+        const times = Object.entries(marks).map(([name, mark]) => [name, Math.round(mark.at)]);
+        console.info('[startuptrace] ms', JSON.stringify(Object.fromEntries(times)));
+      }
+    }
   }
   function count (name, n = 1) {
     if (!enabled || !Number.isFinite(n)) return;

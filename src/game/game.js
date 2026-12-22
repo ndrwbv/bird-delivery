@@ -34,7 +34,7 @@ import {publishAddressAcceptance17b} from './addressacceptance17b.js';
 import {streetGraphInputHash} from './streetgraph-input.js';
 import {createStreetGraphExport} from './streetgraphexport.js';
 import {edgeKey,createStreetGraph,bindSegmentNodes,applyStaticBoundary,buildNodeGrid} from './streetgraph.js';
-import { PHOTO } from './photo/profile.js';
+import { PHOTO, FAST_WEB } from './photo/profile.js';
 import { ride } from './photo/suspension.js';
 import { applyPhotoSurface, setFocus } from './photo/light.js';
 import * as RLAND from './raisedland.js';
@@ -2009,7 +2009,7 @@ const SNOW_FLOOR_ROAD = {}, SNOW_FLOOR_RECEIVER = {};
 const makeSoftSnowMesher = () => Mesher({ index: true, keepFront: true, alpha: true, noLandRecord: true });
 const WINSOFTM = makeSoftSnowMesher();   // рыхлые сугробы оседают под колёсами
 const FLATM = Mesher({ alpha: true, index: true, mainRGB: true });   // разметка, окна, вывески — света не ловят; с 17.10.2026 и плафоны (LAMPH) — признак «светится» в четвёртом байте цвета
-const GROUND_M = RLAND.ON ? Mesher({ alpha: true, index: true, keepFront: true, mainRGB: true, groundOnly: true }) : LITM;
+const GROUND_M = RLAND.ON || FAST_WEB ? Mesher({ alpha: true, index: true, keepFront: true, mainRGB: true, groundOnly: true }) : LITM;
 // Старый проход нужен декору для индекса бордюров. Его невидимые
 // вершины всё равно выбрасывались перед окончательным контуром земли.
 const CURB_M = RLAND.ON ? {color(){},grad(){},quad(){},up(){},tri(){},dtri(){},discard(){return 0;}} : LITM;
@@ -6148,7 +6148,8 @@ function* buildCity () {
       if (surfacePrefetch) STARTUP.mark('land.surface.prefetch.started');
     } catch (error) { STARTUP.flag('land.surface.prefetchFailed'); }
   }
-  const citySurface = streamLand && ADULT && MAP.id === 'seversk' && !EDL.ED.on && !MOBM.ON
+  const streamCity = streamLand || (FAST_WEB && LATE.busy());
+  const citySurface = streamCity && ADULT && MAP.id === 'seversk' && !EDL.ED.on && !MOBM.ON
     ? createCitySurface(TER) : null;
   const house = dodoHouse();
   const spot = house ? null : pizzaSpot();
@@ -6156,8 +6157,9 @@ function* buildCity () {
   tm0('ground', osmGround);
   RW.init({ CITY, MAP, nearestRoad, get ENV () { return ENV; } });   // вид асфальта улиц — до полотна (roadwear.js); ENV — позже, на дождь
   let roadSheets, buildRoadSheets;
-  const roadWorker = takeWinterRoadWorker(citySurface && GFX.device() === 'deck' &&
-    window.__boot?.launchAction === 'go' && !NO_LIX && !(landQuery.has('debug') && landQuery.has('deckroadsync')));
+  const deckRoads = GFX.device() === 'deck' && window.__boot?.launchAction === 'go' &&
+    !(landQuery.has('debug') && landQuery.has('deckroadsync'));
+  const roadWorker = takeWinterRoadWorker(citySurface && !NO_LIX && (FAST_WEB || deckRoads));
   const sendRoadSheets = roadWorker ? (segments, fallback) => {
     roadSheets = startWinterRoadSheets(roadWorker, segments, TER, TH, CHUNK);
     buildRoadSheets = fallback;
@@ -6441,7 +6443,9 @@ function* buildCity () {
   SEAS.bindWinterRoadGroup(winterGroups);
   let landPackedMat=null,landPaletteMat=null,landPaletteTex=null,landPaletteRevision=-1;
   let groundMat=litMat,groundStreamMask=null;
-  if (streamLand) {
+  // The quick profile keeps the base terrain resident. Only the visual city
+  // batches follow the camera, with the same upload/compile barrier as the full map.
+  if (streamLand || citySurface) {
     const disposeLand=g=>{if(g){g.removeFromParent();g.traverse(m=>m.geometry?.dispose());}};
     const landGpu=createTileGpu({renderer,scene,cam,keep:()=>WARM.keep()});
     // На старте готовы 640 м. На Deck не пересчитываем сразу
@@ -6450,7 +6454,7 @@ function* buildCity () {
     LAND_STREAM=createLandStream({terrain:TER,radius:streamRadius,retries:citySurface ? 1 : 0,profile:new URLSearchParams(location.search).has('deckprofile'),build:function* (bounds, id) {
       LAND_READ17?.assertReady();
       landPackageUsable();
-      const M=Mesher({alpha:true,index:true,keepFront:true,mainRGB:true,noLandRecord:true});
+      const M=streamLand ? Mesher({alpha:true,index:true,keepFront:true,mainRGB:true,noLandRecord:true}) : null;
       const g=new THREE.Group();g.matrixAutoUpdate=false;g.matrixWorldAutoUpdate=false;
       let transferred=false;
       try {
@@ -6468,7 +6472,7 @@ function* buildCity () {
             yield 'готовая земля';
           }
           STARTUP.count('land.surface.bakedUsed');
-        } else yield* drawSurface();
+        } else if (streamLand) yield* drawSurface();
         if (captureSurface) captureSurface.save(id, g);
         if (citySurface) yield* citySurface.append(id, g);
         transferred=true;
@@ -6476,7 +6480,7 @@ function* buildCity () {
       } finally {
         // return() on cancellation unwinds the nested raisedland builder
         // first, then releases unpublished buffers and geometries here.
-        if(!transferred){M.discard();disposeLand(g);}
+        if(!transferred){M?.discard();disposeLand(g);}
         if (citySurface) ixFree();
       }
       function* drawSurface() {
@@ -6499,15 +6503,17 @@ function* buildCity () {
       STARTUP.geometry('land.surfacePublished', g);
       scene.add(g);CULL.register(g);
       citySurface?.publish(g);
-      groundStreamMask.update();groups.push(g);
+      groundStreamMask?.update();groups.push(g);
       // Keep the prepared cells around the other pizzerias for district changes.
       if (surfaceTiles?.delete(id) && surfaceTiles.size === 0) surfaceTiles = null;
       if (citySurface) MEADOW.groundChanged();
     }});
     LAND_STREAM.stats.gpu=landGpu.stats;
     if (citySurface) LAND_STREAM.stats.city=citySurface.stats;
-    groundStreamMask=streamedGroundMaterial(THREE,litMat,LAND_STREAM);
-    groundMat=groundStreamMask.material;
+    if (streamLand) {
+      groundStreamMask=streamedGroundMaterial(THREE,litMat,LAND_STREAM);
+      groundMat=groundStreamMask.material;
+    }
   }
   // Новая земля не держит свои массивы одновременно со всей прежней
   // статикой. Готовая стадия проходит ту же склейку и загрузку клеток.
@@ -6537,7 +6543,10 @@ function* buildCity () {
   let warm4 = null;                               // прогрев шейдера склейки с признаком (см. ниже)
   const meshNow = keep => {
     const near = keep && citySurface ? nearPreview : null;
-    for (const g of [...(RLAND.ON&&keep ? [GROUND_M.mesh(groundMat, keep)] : []), LITM.mesh(litMat, keep, near), FLATM.mesh(flatMat, keep, near)]) {
+    const terrain = [];
+    if (RLAND.ON && keep) terrain.push(GROUND_M.mesh(groundMat, true));
+    if (FAST_WEB && GROUND_M.verts()) terrain.push(GROUND_M.mesh(groundMat));
+    for (const g of [...terrain, LITM.mesh(litMat, keep, near), FLATM.mesh(flatMat, keep, near)]) {
       if (g.children.length) { groups.push(g); scene.add(g); }
     }
   };
@@ -6624,6 +6633,7 @@ function* buildCity () {
     BUILD_T.meshLate = Math.round(ms + performance.now() - t0);
   });
   if(RLAND.ON)LATE.add('raisedlandSurface', () => STARTUP.steps('raisedland.nearSurface', buildRaisedLandSurface()));
+  else if (LAND_STREAM) LATE.add('citySurface', () => LAND_STREAM.prepare(PIZZA.bx, PIZZA.bz));
   WINS.build(scene, deferOutsidePreview);           // окна — по клеткам, один материал (windows.js)
   PAINT.build(scene);                             // муралы — один меш (citypaint.js)
   /* Всю статику — сразу в видеокарту, одним кадром в крохотную цель:
@@ -13267,7 +13277,7 @@ function driveSub (dt) {
 }
 /* по чему едет колесо, с замёрзшей Томью: лёд на уровне воды (ice.js floor) */
 const iceSurf = (x, z, y) => Math.max(surfaceAt(x, z, y), ICEM.floor());
-const landDriveOffset = (x,z) => RLAND.offset(x,z,terrainH(x,z));
+const landDriveOffset = (x,z) => RLAND.ON ? RLAND.offset(x,z,terrainH(x,z)) : 0;
 /* Высота опоры под машиной (17.10.2026, roofs.js): земля / мост / лёд — или крыша низкого дома, если кузов уже
    примерно на её высоте (y не ниже ROOFM.ROOF.STEP от крыши): сверху садишься, сбоку держит стена. Что победило —
    SUP_ROOF (крыша). Летающий родстер садится той же функцией */
@@ -13724,8 +13734,16 @@ function driveStep (dt) {
   let gnd = supportAt(V.x, V.z, V.y - (V.rlift || 0)) + lift;
   const onRoof = SUP_ROOF && !lift;
   const craterDrop = HELL.active() && !onRoof && gnd < groundH(V.x, V.z) - 0.25 && V.y - gnd > 0.38;
-  const landSupport = (RLAND.ST.supportReady||RLAND.ST.built) && !V.air && !flyOn && !onRoof && !lift && Math.abs(gnd-groundH(V.x,V.z))<.05
-    ? landCarSupport(V,landDriveOffset,dt) : null;
+  const wheelSupport = FAST_WEB || RLAND.ST.supportReady || RLAND.ST.built;
+  let landSupport = null, pavement;
+  if (wheelSupport && !V.air && !flyOn && !onRoof && !lift && Math.abs(gnd-groundH(V.x,V.z))<.05) {
+    if (FAST_WEB) {
+      // The pavement is already in V.kerb. Only the excess under each tire
+      // raises the chassis. No second impulse or steering kick at the curb.
+      pavement = paveLift(V.x, V.z);
+      landSupport = landCarSupport(V, (x,z) => Math.max(0, Math.max(curbAt(x,z), CURBS.liftAt(x,z)) - pavement), dt, 0);
+    } else landSupport = landCarSupport(V,landDriveOffset,dt);
+  }
   if(!landSupport)V.landPose=null;
   // Snow is a compliant four-wheel offset, independent of visual tile loading.
   // Decide solid-land support before adding it so snow cannot toggle that mode.
@@ -13772,7 +13790,7 @@ function driveStep (dt) {
   }
   V.rlift = lift;
   if (!V.air && V.rampSafe > 0) V.rampSafe -= dt;
-  const cbF = (RLAND.ST.supportReady||RLAND.ST.built) ? 0 : CURBS.liftAt(V.x + fx * 1.4, V.z + fz * 1.4), cbR = (RLAND.ST.supportReady||RLAND.ST.built) ? 0 : CURBS.liftAt(V.x - fx * 1.45, V.z - fz * 1.45);   // земля за бордюром поднята (0п68, curbs.js): передние и задние колёса
+  const cbF = wheelSupport ? 0 : CURBS.liftAt(V.x + fx * 1.4, V.z + fz * 1.4), cbR = wheelSupport ? 0 : CURBS.liftAt(V.x - fx * 1.45, V.z - fz * 1.45);   // земля за бордюром поднята (0п68, curbs.js): передние и задние колёса
   let f2 = supportAt(V.x + fx * 1.4, V.z + fz * 1.4, V.y) + rampLift(V.x + fx * 1.4, V.z + fz * 1.4) + DECOR.lift(V.x + fx * 1.4, V.z + fz * 1.4) + Math.max(0, cbF - 0.09);   // + холмик двора (yarddecor.js), + скат за бордюром — кузов кивает
   let t2 = supportAt(V.x - fx * 1.45, V.z - fz * 1.45, V.y) + rampLift(V.x - fx * 1.45, V.z - fz * 1.45) + DECOR.lift(V.x - fx * 1.45, V.z - fz * 1.45) + Math.max(0, cbR - 0.09);
   let l2 = supportAt(V.x + sx * 0.9, V.z + sz * 0.9, V.y) + DECOR.lift(V.x + sx * 0.9, V.z + sz * 0.9), r2 = supportAt(V.x - sx * 0.9, V.z - sz * 0.9, V.y) + DECOR.lift(V.x - sx * 0.9, V.z - sz * 0.9);
@@ -13790,14 +13808,20 @@ function driveStep (dt) {
   V.pitch = damp(V.pitch, flyNow ? FLYC.pitch() : V.air ? -Math.atan2(V.vy, Math.max(4, Math.abs(vf))) * 0.8 : -Math.atan((f2 - t2) / 2.85), V.air || flyNow ? 4 : 12, dt);
   V.roll = damp(V.roll, V.air || flyNow ? 0 : Math.atan((l2 - r2) / 1.8), 12, dt);
   // бордюр: тротуар выше дороги — заехал, и кузов стоит на нём
-  V.kerb = damp(V.kerb || 0, V.air || flyNow || lift > 0 || V.roof ? 0 : (pl => Math.max(curbAt(V.x, V.z), pl, DECOR.lift(V.x, V.z), cbF || cbR ? (Math.max(cbF, pl) + Math.max(cbR, pl)) / 2 : 0))(paveLift(V.x, V.z)) - STREAMS.sinkBy(V.wade || 0), 22, dt);   // + скат за бордюром (0п68): среднее под осями   // + верх асфальта и плитки (paveLift): колёса не в асфальте
-  V.cbump = RLAND.ST.supportReady || RLAND.ST.built || V.air || flyNow || V.roof ? 0 : CURBS.bump(V, dt);   // новая земля уже поднимает четыре колеса, без второго толчка старого камня
+  let roadLift = 0;
+  if (!V.air && !flyNow && lift <= 0 && !V.roof) {
+    const pl = pavement ?? paveLift(V.x, V.z);
+    const berm = cbF || cbR ? (Math.max(cbF, pl) + Math.max(cbR, pl)) / 2 : 0;
+    roadLift = Math.max(wheelSupport ? 0 : curbAt(V.x, V.z), pl, DECOR.lift(V.x, V.z), berm) - STREAMS.sinkBy(V.wade || 0);
+  }
+  V.kerb = damp(V.kerb || 0, roadLift, 22, dt);
+  V.cbump = wheelSupport || V.air || flyNow || V.roof ? 0 : CURBS.bump(V, dt);   // новая земля уже поднимает четыре колеса, без второго толчка старого камня
   if (V.cbump) { const cs = CURBS.shake(); if (cs) { S.shake = Math.max(S.shake, cs); Snd.impact(Math.hypot(V.vx, V.vz) * CURB_HIT, 'curb', { x: V.x, z: V.z }); } }   // бордюр под колесом — толчок и удар камня (impact.js 'curb')
-  { const ch = CURBS.took(); if (ch && !(RLAND.ST.supportReady||RLAND.ST.built)) CBUMP.hit(V, ch); }   // поднятый грунт уже поднимает колёса: второго тормозящего удара нет
+  { const ch = CURBS.took(); if (ch && !wheelSupport) CBUMP.hit(V, ch); }   // поднятый грунт уже поднимает колёса: второго тормозящего удара нет
   if (CURB_LAWN_T > 0) CURB_LAWN_T -= dt;
-  { const ck = V.air || flyNow ? CURB_PREV : curbAt(V.x, V.z);   // бордюр тротуара: заехал или съехал — тоже удар камня (вниз — тише)
+  { const ck = wheelSupport || V.air || flyNow ? CURB_PREV : curbAt(V.x, V.z);   // бордюр тротуара: заехал или съехал — тоже удар камня (вниз — тише)
     if (ck !== CURB_PREV) { Snd.impact(Math.hypot(V.vx, V.vz) * CURB_HIT * (ck > CURB_PREV ? 1 : 0.7), 'curb', { x: V.x, z: V.z });
-      if (!(RLAND.ST.supportReady||RLAND.ST.built) && ck < CURB_PREV && CURB_LAWN_T <= 0 && CURBS.RULES.on && !PAVE.onPave(V.x, V.z, 0)) { CURB_LAWN_T = 0.6; CBUMP.hit(V, 'curb'); }   // с поднятого тротуара на газон — как через камень (11ц; не чаще раза в 0,6 с: вдоль края клетки мигают)
+      if (ck < CURB_PREV && CURB_LAWN_T <= 0 && CURBS.RULES.on && !PAVE.onPave(V.x, V.z, 0)) { CURB_LAWN_T = 0.6; CBUMP.hit(V, 'curb'); }   // с поднятого тротуара на газон — как через камень (11ц; не чаще раза в 0,6 с: вдоль края клетки мигают)
       CURB_PREV = ck; } }
   car.position.set(V.x, V.y + V.kerb + V.cbump, V.z);
   car.rotation.y = V.h;
@@ -19742,6 +19766,7 @@ if (LATE.busy()) {
     // ждать город — только тем, кому он нужен: смена, быстрый заезд, покататься, гараж;
     // настройки, доска почёта, находки, рекорды, выход — сразу (автор 11.10.2026)
     if (['settings', 'honor', 'collect', 'board', 'quit'].includes(key)) return;
+    if (key === 'go' || key === 'ride') STARTUP.mark('menu.playClick', { key });
     if (key === 'go') STARTUP.request({ menuKey: 'go', district: DIST.cur() });
     e.preventDefault(); e.stopImmediatePropagation();
     if (document.querySelector('.late-wait')) return;   // уже ждём
