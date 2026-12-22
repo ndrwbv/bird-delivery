@@ -50,7 +50,7 @@ export function setFocus (V, car, preset, scale, dt) {
 
 export function hideFocus () { focus.value.w = 0; }
 
-export function citySurface (m) {
+export function applyPhotoSurface (m) {
   if (!PHOTO) return;
   const prev = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.defines = { ...m.defines, PHOTO_GROUND: 1 };

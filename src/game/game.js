@@ -36,7 +36,7 @@ import {createStreetGraphExport} from './streetgraphexport.js';
 import {edgeKey,createStreetGraph,bindSegmentNodes,applyStaticBoundary,buildNodeGrid} from './streetgraph.js';
 import { PHOTO } from './photo/profile.js';
 import { ride } from './photo/suspension.js';
-import { citySurface, setFocus } from './photo/light.js';
+import { applyPhotoSurface, setFocus } from './photo/light.js';
 import * as RLAND from './raisedland.js';
 import { landLift } from './landheight.js';
 import {createLandExporter} from './landcache17a/landcache-export.js';
@@ -6397,7 +6397,7 @@ function* buildCity () {
   flatMat.customProgramCacheKey = () => 'flatGlow';
   HUR.holeMat(flatMat);
   if (HELL_ENABLED) HELL.cutMaterial(flatMat);
-  citySurface(litMat);
+  applyPhotoSurface(litMat);
   FSH.mat(litMat); FSH.mat(flatMat);            // тени домов: маска в шейдере земли и разметки (fakeshadows.js)
   const groups = [];
   const winterSoftGroup = new THREE.Group();
