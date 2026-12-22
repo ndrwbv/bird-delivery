@@ -52,6 +52,8 @@ import { startSeasonPile } from './season-pile-job.js';
 import { STARTUP } from './startuptrace.js';
 import { clearPlayArea } from './playclearance.js';
 import * as RLAND from './raisedland.js';
+import { PHOTO } from './photo/profile.js';
+import { crownDetail } from './photo/light.js';
 import { WOOD_ON, WOOD } from './treeform.js';      // деревья «как в глубинке» (2г6, 2г10): два тона кроны, снег на ветках толще, шапки на соснах; ?oldwood — по-старому
 
 const CELL = 200;                           // клетка склейки, как у статики (CHUNK в game.js; было 100 — деревья и сугробы давали ~37 вызовов отрисовки в кадре, 10.10.2026)
@@ -437,6 +439,7 @@ function pileMat () {
       }
       #endif
       #include <lights_lambert_fragment>`);
+    if (PHOTO && WOOD_ON) crownDetail(sh);
   };
   m.customProgramCacheKey = () => 'seasonPile' + (WOOD_ON ? 'w' : '');
   return fakeShadowMat(m);

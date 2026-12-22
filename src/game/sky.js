@@ -23,6 +23,8 @@
    ?oldlook — весь прежний вид. Из probe — __dlv.SKY.
    ────────────────────────────────────────────────────────────────────────── */
 import * as THREE from '../vendor/three.module.min.js';
+import { PHOTO } from './photo/profile.js';
+import { loadLighting, skyMaps, updateLighting, SKY_HEAD, SKY_COLOR } from './photo/light.js';
 import * as GRADE from './grade.js';
 
 const Q = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
@@ -75,6 +77,7 @@ void main () {
   gl_Position = p.xyww;
 }`;
 const FS = `
+${PHOTO ? SKY_HEAD : ''}
 uniform vec3 uZen, uHor, uGlowC, uSun, uCam;
 uniform vec2 uWind;
 uniform float uBand, uGlow, uCover, uNight, uOver;
@@ -105,6 +108,7 @@ void main () {
   col = mix(col, uGlowC, uBand * lowB * (0.35 + 0.65 * az * az) * 0.75 * (1.0 - uOver * 0.8));
   float sd = max(dot(d, uSun), 0.0);
   col += uGlowC * uGlow * (pow(sd, 6.0) * 0.16 + pow(sd, 48.0) * 0.32 + smoothstep(0.9985, 0.9993, sd) * 0.9) * (1.0 - uOver * 0.85);
+  ${PHOTO ? SKY_COLOR : ''}
   // звёзды ночью (облака их закрывают — сначала звёзды)
   if (uNight > 0.3) {
     vec2 g = floor(d.xz / (d.y + 0.35) * 260.0);
@@ -113,7 +117,8 @@ void main () {
   }
   // облака: слой на высоте над городом, по месту камеры (едешь — они стоят)
   float fade = smoothstep(0.0, 0.16, d.y);
-  if (fade > 0.0) {
+  if (fade > 0.0 ${PHOTO ? '&& skyMix < 0.999' : ''}) {
+    ${PHOTO ? 'fade *= 1.0 - skyMix;' : ''}
     // купол, а не плоскость: у горизонта облака сжаты слабее — кучевые и там «кучками», а не полосами
     vec2 p = d.xz / (d.y + 0.24) * 1.35 + uCam.xz / ${SKY.cloudCell.toFixed(1)} + uWind;
     float m = vn(p * 0.23 + 3.7);                         // где облака кучкуются, где ясно
@@ -142,6 +147,7 @@ void main () {
 let R = null;
 export function init ({ scene, renderer }) {
   R = renderer;
+  if (PHOTO) { loadLighting(renderer); Object.assign(U, skyMaps); }
   GRADE.init(renderer);
   if (!SKY.on) return;
   /* рисуется последним из непрозрачного, с проверкой глубины (perf 14, 26.10.2026): облака и свечение считаются только там,
@@ -188,6 +194,7 @@ export function env ({ t, night, rain, over = 0, snow = 0, scene, sun, hemi, amb
   // направление солнца — от настоящего солнца игры (позиция относительно цели)
   V3.copy(sun.position).sub(sun.target.position).normalize();
   U.uSun.value.copy(V3);
+  if (PHOTO) updateLighting(V3, dt, (1-night)*(1-ov*0.62));
   // свет: днём солнце теплее и ярче, заполняющий слабее и прохладнее; ночью и в дождь — к прежнему
   const day = 1 - night, clear = 1 - R0 * 0.6, w = day * clear;
   const gold = clamp01((t - 0.55) / 0.12) * clamp01((0.76 - t) / 0.04) * day;
@@ -202,6 +209,13 @@ export function env ({ t, night, rain, over = 0, snow = 0, scene, sun, hemi, amb
     if (!ambBase) ambBase = amb.color.clone();
     amb.intensity *= 1 + (LIGHT.amb - 1) * w;
     amb.color.copy(ambBase).lerp(LC.amb, w);
+  }
+  if (PHOTO) {
+    const sunlit = w * (1 - 0.72 * snow) * (1 - 0.8 * ov);
+    sun.intensity *= 1 + 0.38 * sunlit;
+    sun.color.lerp(LC.gold, 0.25 * sunlit * skyMaps.photoSky.value.z);
+    if (hemi) hemi.intensity *= 1 - 0.17 * sunlit;
+    if (amb) amb.intensity *= 1 - 0.35 * sunlit;
   }
   GRADE.weight(R, gw * (1 - R0 * 0.35));
 }

@@ -32,6 +32,7 @@
    ────────────────────────────────────────────────────────────────────────── */
 import * as THREE from '../vendor/three.module.min.js';
 import { STYLE } from './softcity.js';
+import { projectPerson } from './photo/shadows.js';
 import { pullDepth } from './carshadow.js';   // 0п87: пятна не прячутся под соседнюю поверхность
 import { UNIFORMS as SSU, GLSL_COVER, withSS, bakedSunDirection } from './sunshadow.js';
 import { ON as SUNP_ON } from './sunpath.js';   // путь солнца ниже (2г2): длина тени — по высоте солнца   // 2г2: где настоящие тени от солнца — маски домов нет (sunshadow.js)
@@ -158,6 +159,7 @@ export function shadeInject (sh) {
 /* материал со своей программой грязи (userData.dirt: cardirt.js, realcar.js) тень берёт там же — не трогаем; свой обёрнутый,
    который потом переписали без нас (onBeforeCompile = …), — оборачиваем заново */
 export function carMat (m) {
+  if (m?.userData.photoPerson || m?.defines?.PHOTO_PERSON) return m;
   matCar(m);
   if (!FS.HOUSES || !m || !m.isMaterial || m.userData.dirt || m.userData.fsGround || m.isMeshBasicMaterial || m.isShaderMaterial || m.isRawShaderMaterial) return m;
   if (!(m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshStandardMaterial || m.isMeshToonMaterial)) return m;
@@ -554,11 +556,23 @@ function blobs (E, dx, dz, night, len) {
   const nY = NC;
   // люди: стоят на земле сами по себе (в машине, на руках, в сценке внутри группы — без пятна)
   const H = E.humans, sc = E.scene, ha = Math.atan2(dx, dz), hl = 1.7 * Math.min(len, FS.LEN_MAN) * day;   // тень человека вытянута от солнца
+  const now = performance.now();
+  let projected = 0;
   for (const g of H) {
     if (g.parent !== sc || !g.visible) continue;
     const p = g.position, ex = p.x - px, ez = p.z - pz, d2 = ex * ex + ez * ez;
     if (d2 >= R2) continue;
     const s = g.scale.y || 1;
+    if (E.poseShadows && day > 0.25 && projected < 10 && d2 < 576 && NB + 12 < FS.CAP) {
+      const k = day * (1 - 0.7*E.ENV.rain) * Math.min(1,(24-Math.sqrt(d2))/6);
+      if (projectPerson(g,dx,dz,Math.min(2.6,len),ma*k,put,now)) {
+        projected++;
+        put(p.x,p.y+0.04,p.z,ha,0.58*BK*s,0.56*BK*s,ma*0.66);
+        if (k >= 0.98) continue;
+        put(p.x+dx*hl*0.4*s,p.y+0.04,p.z+dz*hl*0.4*s,ha,0.62*BK*s,(0.62+hl*0.8)*BK*s,ma*(1-k));
+        continue;
+      }
+    }
     put(p.x + dx * hl * 0.4 * s, p.y + 0.04, p.z + dz * hl * 0.4 * s, ha, 0.62 * BK * s, (0.62 + hl * 0.8) * BK * s, ma * fade(d2));
   }
   const nH = NB;   // людей

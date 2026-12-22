@@ -12,6 +12,7 @@
      init(api)              — game.js: { makeHuman(person, o), person() — человек курьера }
      step(car, steer)       — каждый кадр после REALCAR.step: посадить (раз на машину) и позу
    ────────────────────────────────────────────────────────────────────────── */
+import { PHOTO } from './photo/profile.js';
 export const DRV = { X: 0.43, Y: 0.17, Z: -0.08, LEG: -1.45, ARM: -0.8, STEER: 0.15 };
 export const ST = { built: 0, skip: 0 };
 const SEAT = new WeakMap();                        // машина → человек за рулём (null — не вышло, остаётся коробочный)
@@ -34,6 +35,7 @@ export function step (car, steer) {
     ST.built++;
   }
   const h = g.userData, s = steer || 0;
+  if (PHOTO) (h.driverPose ||= { steer:0 }).steer = s;
   h.legL.rotation.x = DRV.LEG; h.legR.rotation.x = DRV.LEG;
   h.armL.rotation.x = DRV.ARM - s * DRV.STEER; h.armR.rotation.x = DRV.ARM + s * DRV.STEER;
 }

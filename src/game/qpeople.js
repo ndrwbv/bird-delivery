@@ -26,6 +26,8 @@
    23.10.2026 (память телефона, docs/AGENTS.md): части сварены и упрощены (tools/quaternius/slim.mjs), кости — лёгкие (QBone,
    не в сцене), очки — только у кого есть во внешности. */
 import * as THREE from '../vendor/three.module.min.js';
+import { PHOTO } from './photo/profile.js';
+import { nearPerson, distanceWeight, gait, balance, plantFeet, gripWheel } from './photo/people.js';
 import { QDATA } from './qpeople.data.js';
 import { QCLIPS } from './qpeople.clips.js';      // добавочные клипы (наклон «Interact» — поднять с земли), tools/quaternius/clipadd.py
 import { BOX as PBOX_DIM } from './pizzabox.js';   // размер коробки в руках (0п54)
@@ -368,7 +370,8 @@ export function buildQ (g, q, S, Lk, mat, dressed = false) {
   geo.setAttribute('position', C.pos); geo.setAttribute('color', ca);
   geo.setAttribute('skinIndex', C.si); geo.setAttribute('skinWeight', C.sw);
   geo.setIndex(C.idx);
-  const skin = new THREE.SkinnedMesh(geo, mat);
+  const near = PHOTO && mat?.userData.photoPerson;
+  const skin = new THREE.SkinnedMesh(geo, near ? nearPerson(geo,C,F) : mat);
   root.add(skin);
   const skel = new THREE.Skeleton(bones, restInv(F));   // обратные покоя — общие на семейство (кости в покое — в осях модели, как вершины)
   skin.bind(skel, new THREE.Matrix4());
@@ -400,7 +403,7 @@ export function buildQ (g, q, S, Lk, mat, dressed = false) {
   root.scale.setScalar(k);
   root.position.y = -F.y0 * k;
   g.add(root);
-  const st = { F, C, bones, root, skel, sock, g, k, qd: q, S: { skin: S.skin, shirt: S.shirt, pants: S.pants, lvl: S.lvl, hw: S.hw }, y0: root.position.y, lift: 0, liftT: 0, dq: new Array(F.nJ).fill(null), ang: {},
+  const st = { F, C, bones, root, skel, sock, g, k, near, baseMaterial:mat, qd: q, S: { skin: S.skin, shirt: S.shirt, pants: S.pants, lvl: S.lvl, hw: S.hw }, y0: root.position.y, lift: 0, liftT: 0, dq: new Array(F.nJ).fill(null), ang: {},
     frame: -1, nb: 0, nh: 0, nl: 0, lastT: 0, lx: 0, lz: 0, v: 0, swing: 0, w: 0, t: Math.random() * 10, run: 0 };
   skin.userData.q = st;
   skin.onBeforeRender = poseHook;
@@ -408,7 +411,7 @@ export function buildQ (g, q, S, Lk, mat, dressed = false) {
   return { skin, lod };
 }
 
-const SHARED = ['position', 'skinIndex', 'skinWeight'];
+const SHARED = ['position', 'skinIndex', 'skinWeight', 'normal', 'garment'];
 function ownDispose () {
   for (const n of SHARED) if (this.attributes[n]) this.deleteAttribute(n);
   this.setIndex(null);
@@ -580,7 +583,7 @@ function armMask (F) {
 
 /* ── каждый кадр, когда модель в кадре ── */
 let FRAME = 0, LAST = 0;
-function poseHook () {
+function poseHook (renderer, scene, camera) {
   const now = performance.now();
   if (now !== LAST) { LAST = now; FRAME++; }
   const st = this.userData.q;
@@ -671,12 +674,16 @@ function poseHook () {
   // ходьба / бег художника, шаг в такт скорости: ступня на земле — назад со скоростью человека
   else if (st.w > 0.01 && F.clips.walk) {
     const sc = st.k * (st.g.scale.x || 1);                 // единицы модели → метры мира
-    st.run += ((st.v > 2.4 && F.clips.run ? 1 : 0) - st.run) * Math.min(1, dt * 5);
+    if (!PHOTO) st.run += ((st.v > 2.4 && F.clips.run ? 1 : 0) - st.run) * Math.min(1, dt * 5);
     // бег вбок лицом к машине (peddodge.js: u.qSide 1 — влево, −1 — вправо), если у семейства есть клип; нет — обычный бег
     const sd = u.qSide && st.v > 1 ? (u.qSide > 0 ? F.clips.runl : F.clips.runr) : null;
-    const c = sd || (st.run > 0.5 ? F.clips.run : F.clips.walk);
-    st.t += dt * st.v / (c.speed * sc);
-    clipPose(st, c, ((st.t / c.T) % 1) * c.nF, true, st.w, box || st.receive > 0.001 || u.qArms ? armMask(F) : null);   // руки заняты коробкой/ловлей/плакатом — ходьба им не машет
+    const skip = box || st.receive > 0.001 || u.qArms ? armMask(F) : null;
+    if (PHOTO) gait(st,F.clips.walk,F.clips.run,sd,dt,sc,skip,clipPose);
+    else {
+      const c = sd || (st.run > 0.5 ? F.clips.run : F.clips.walk);
+      st.t += dt * st.v / (c.speed * sc);
+      clipPose(st,c,((st.t / c.T) % 1) * c.nF,true,st.w,skip);
+    }
     // голова — куда смотрит игра (на машину, на собеседника)
     if (J.head >= 0 && u.head.rotation.y) st.bones[J.head].rotateY(u.head.rotation.y * st.w);
     QP.walk++;
@@ -698,7 +705,13 @@ function poseHook () {
     st.root.position.y = st.y0 + (st.noWalk ? 0 : st.lift / (st.g.scale.y || 1)) - sit * st.hip;
     if (st.root.position.z) st.root.position.z = 0;
   }
-  qBones(st);                                       // поза — в этот же кадр, без запаздывания
+  const detail = st.near && !an && !u.qRide && (!sitting || u.driverPose) &&
+    Math.abs(st.g.rotation.x)<0.25 && Math.abs(st.g.rotation.z)<0.25 ? distanceWeight(st,camera) : 0;
+  if (detail) balance(st,now,dt,detail,box || st.receive>0.001 || u.qArms,u.driverPose);
+  qBones(st);
+  if (detail && u.driverPose && gripWheel(st,detail)) qBones(st);
+  if (detail && !sitting && QP.topAt && !u.qSide && st.v<5 &&
+      plantFeet(st,now,dt,detail,QP.topAt)) qBones(st);
   st.skel.update();
   // вещи в руках (бутылка, лопата, портфель) висят на наших руках-костях: кисть коробочного человека — в 0,58 под
   // плечом, у модели кисть ниже и дальше. Сдвигаем нашу «руку» так, чтобы её кисть была в кисти модели
@@ -793,7 +806,7 @@ export function qLimb (skin, key) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3));
   g.setIndex(idx);
-  const m = new THREE.Mesh(g, skin.material);
+  const m = new THREE.Mesh(g, st.baseMaterial || skin.material);
   m.scale.setScalar(st.k);
   return m;
 }
@@ -846,7 +859,7 @@ export function qPieces (skin, blood) {
     g.computeBoundingBox();
     const c = new THREE.Vector3(); g.boundingBox.getCenter(c);
     g.translate(-c.x, -c.y, -c.z);                  // начало — середина куска: кувыркается вокруг себя
-    const m = new THREE.Mesh(g, skin.material);
+    const m = new THREE.Mesh(g, st.baseMaterial || skin.material);
     m.scale.setScalar(st.k);
     out.push({ key: ['head', 'torso', 'armL', 'armR', 'legL', 'legR'][k], m, x: c.x * st.k, y: (c.y - F.y0) * st.k, z: c.z * st.k });
   }

@@ -21,7 +21,9 @@
    ────────────────────────────────────────────────────────────────────────── */
 
 /* шаги поиска конца «ступеньки» вдоль края, в точках (12 выборок — как FXAA_QUALITY 12 у Лоттса) */
-const STEPS = [1.0, 1.0, 1.0, 1.0, 1.0, 1.5, 2.0, 2.0, 2.0, 2.0, 4.0, 8.0];
+import { PHOTO } from './photo/profile.js';
+import { LENS } from './photo/camera.js';
+const STEPS = PHOTO ? [1,1,1.5,2,2,4,8] : [1.0, 1.0, 1.0, 1.0, 1.0, 1.5, 2.0, 2.0, 2.0, 2.0, 4.0, 8.0];
 export const SUBPIX = 0.35, EDGE_THR = 0.166, EDGE_MIN = 0.0833;
 
 export const FS = `#version 300 es
@@ -33,6 +35,7 @@ const float SUBPIX = ${SUBPIX.toFixed(3)}, THR = ${EDGE_THR.toFixed(4)}, THR_MIN
 vec3 T (vec2 u) { return texture(t, clamp(u, px * 0.5, m)).rgb; }
 float L (vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 float Lo (vec2 u, float x, float y) { return L(T(u + vec2(x, y) * px)); }
+${PHOTO ? LENS : ''}
 void main () {
   vec2 uv = v * s;
   vec3 cC = T(uv);
@@ -40,7 +43,7 @@ void main () {
   float lD = Lo(uv, 0.0, -1.0), lU = Lo(uv, 0.0, 1.0), lL = Lo(uv, -1.0, 0.0), lR = Lo(uv, 1.0, 0.0);
   float lMin = min(lC, min(min(lD, lU), min(lL, lR))), lMax = max(lC, max(max(lD, lU), max(lL, lR)));
   float rng = lMax - lMin;
-  if (rng < max(THR_MIN, lMax * THR)) { o = vec4(cC, 1.0); return; }
+  if (rng < max(THR_MIN, lMax * THR)) { o = vec4(${PHOTO ? 'finishLens(uv,cC)' : 'cC'}, 1.0); return; }
   float lDL = Lo(uv, -1.0, -1.0), lUR = Lo(uv, 1.0, 1.0), lUL = Lo(uv, -1.0, 1.0), lDR = Lo(uv, 1.0, -1.0);
   float lDU = lD + lU, lLR = lL + lR;
   float lLc = lDL + lUL, lDc = lDL + lDR, lRc = lDR + lUR, lUc = lUR + lUL;
@@ -82,5 +85,5 @@ ${STEPS.slice(2).map(q => `  if (!(r1 && r2)) {
   fOff = max(fOff, sp2 * sp2 * SUBPIX);
   vec2 fu = uv;
   if (hor) fu.y += fOff * st; else fu.x += fOff * st;
-  o = vec4(T(fu), 1.0);
+  o = vec4(${PHOTO ? 'finishLens(uv,T(fu))' : 'T(fu)'}, 1.0);
 }`;

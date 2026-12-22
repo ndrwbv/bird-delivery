@@ -34,6 +34,9 @@ import {publishAddressAcceptance17b} from './addressacceptance17b.js';
 import {streetGraphInputHash} from './streetgraph-input.js';
 import {createStreetGraphExport} from './streetgraphexport.js';
 import {edgeKey,createStreetGraph,bindSegmentNodes,applyStaticBoundary,buildNodeGrid} from './streetgraph.js';
+import { PHOTO } from './photo/profile.js';
+import { ride } from './photo/suspension.js';
+import { citySurface, setFocus } from './photo/light.js';
 import * as RLAND from './raisedland.js';
 import { landLift } from './landheight.js';
 import {createLandExporter} from './landcache17a/landcache-export.js';
@@ -6394,6 +6397,7 @@ function* buildCity () {
   flatMat.customProgramCacheKey = () => 'flatGlow';
   HUR.holeMat(flatMat);
   if (HELL_ENABLED) HELL.cutMaterial(flatMat);
+  citySurface(litMat);
   FSH.mat(litMat); FSH.mat(flatMat);            // тени домов: маска в шейдере земли и разметки (fakeshadows.js)
   const groups = [];
   const winterSoftGroup = new THREE.Group();
@@ -7991,6 +7995,7 @@ const GRACE = 18;        // столько ещё терпят после сро
    (кости — u.legL, u.armR, u.head…) и лицо: два вызова на человека (people.js). Общий материал —
    людей на улице полсотни, лишние вызовы ни к чему. */
 const HUMAN_VC = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+if (PHOTO) HUMAN_VC.userData.photoPerson = true;
 /* Убрать человека (или любую группу) насовсем — и освободить память
    видеокарты. Раньше каждый сбитый, ушедший или сменившийся человек
    оставался в памяти: за длинную смену набегали тысячи геометрий и
@@ -9421,10 +9426,14 @@ CSH.init(scene);
 /* поддельные тени (fakeshadows.js): пятна — один InstancedMesh; маска теней домов — когда дома построены (LATE 'fsh') */
 FSH.init(scene);
 let FSH_E = null;                                  // ENV объявлен ниже — собираем при первом кадре
+function photoFrame (dt) {
+  setFocus(V, car, GFX.preset(), DYN.k(), dt);
+}
 function fakeShadows () {
   if (!FSH_E) FSH_E = { V, sun, ENV, weather: () => WTH.id(), traffic: TRAFFIC, humans: HUMANS, scene,
     yard: (x, z, r, fn) => YCARS.eachNear(x, z, r, fn), animals: [FAUNA.DEBUG.LIST, CATS.DEBUG.LIST],
     car: () => car };                               // тень домов и на кузове своей машины (fakeshadows.js carMat)
+  if (PHOTO) FSH_E.poseShadows = !GFX.fxLow() && DYN.k() >= 0.84;
   FSH.step(FSH_E);
 }
 let SUNSH_E = null;
@@ -13798,8 +13807,11 @@ function driveStep (dt) {
     for (let i = 0; i < St.length; i++) St[i].rotation.y = V.steerVis; }
   if (car.userData.real) REALCAR.step(car, V.wheel, V.steerVis, V.steer || 0, vf, dt);   // проба: колёса, руль и стрелки настоящей «Семёрки» (realcar.js)
   if (car.userData.real) DRIVER.step(car, V.steer || 0);   // за рулём — человек как на улице, сидит (cardriver.js, 0ае)
-  V.lean = damp(V.lean || 0, -V.steerVis * clamp(Math.abs(vf) / VMAX, 0, 1) * 0.12, 6, dt);
-  car.rotation.z = V.roll + V.lean;
+  if (PHOTO) ride(car, V, dt, flyNow);
+  else {
+    V.lean = damp(V.lean || 0, -V.steerVis * clamp(Math.abs(vf) / VMAX, 0, 1) * 0.12, 6, dt);
+    car.rotation.z = V.roll + V.lean;
+  }
   ICEM.pose(car, dt);                              // на трещащем льду проседает и качается, проломился — на бок (ice.js)
   CARL.step(car, dt, vf, sv, IN.brake, IN.gas, ENV.night);   // стоп-сигналы, поворотники, задний ход (carlights.js)
 
@@ -19552,7 +19564,8 @@ function frameStep (now) {
   if (HELL.active()) CL.step('hellrun', HELL.step, dt);
   CL.step('cullstep', CULL.step);              // отсечение клеток статики и матрицы подвижного (cull.js) — виден в frametail.js
   CL.step('sunshadow', sunShadow);               // настоящие тени: карта теней — когда отъехал или солнце сдвинулось (sunshadow.js)
-  DYN.begin();                                    // таймер видеокарты вокруг отрисовки (dynres.js)
+  if (PHOTO) CL.step('photo', photoFrame, dt);
+  DYN.begin(PHOTO && isPlaying() && CV.mode() === 'near' && !GFX.fxLow() ? clamp((Math.hypot(V.vx,V.vz)-11)/26,0,1) : 0);                                    // таймер видеокарты вокруг отрисовки (dynres.js)
   if (!ST3.render(renderer)) {                    // подъезд в 3D (stairs3d.js) — вместо города
     renderer.render(scene, cam);
     CV.overlay(renderer);                         // из-за руля: салон вторым проходом поверх города (camview.js; рисует, только если camStep его ставил)

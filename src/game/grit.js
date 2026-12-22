@@ -30,6 +30,9 @@ float gN (vec3 x) {
              mix(mix(gH(i + vec3(0, 0, 1)), gH(i + vec3(1, 0, 1)), f.x), mix(gH(i + vec3(0, 1, 1)), gH(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
 vec3 gritCol (vec3 c, float dist) {
+  #if defined(PHOTO_GROUND) || defined(PHOTO_PERSON) || defined(PHOTO_COAT)
+    return c;
+  #else
   if (uGrit.x <= 0.0) return c;
   vec3 p = floor(vGritW * 6.0) / 6.0;                                   // крупный пиксель: кубики по 1/6 м
   float grain = gH(p * 1.7 + 3.1);
@@ -45,6 +48,7 @@ vec3 gritCol (vec3 c, float dist) {
   vec3 drift = c * mix(vec3(1.02, 1.02, 1.02), vec3(0.9, 0.94, 1.0), smoothstep(0.35, 0.75, 1.0 - stain)) * (1.0 + (grain - 0.5) * 0.03 * near);
   c = mix(mix(dirt, dirt * k, uGrit.x), mix(c, drift, uGrit.x), snow);
   return c;
+  #endif
 }
 `;
 

@@ -26,6 +26,7 @@
      CV.jolt(dt, вид)      — каждый кадр после камеры: сдвиг вперёд и кивок этого кадра
    ────────────────────────────────────────────────────────────────────────── */
 import './camview.css';
+import { PHOTO } from './photo/profile.js';
 import { t } from '../i18n/index.js';
 import * as TEL from './telemetry.js';          // анонимная статистика: смена вида камеры (telemetry.js)
 import { carMats as shadeMats } from './fakeshadows.js';   // в тени дома салон и капот темнее, как асфальт за стеклом (fakeshadows.js carMat)
@@ -68,6 +69,8 @@ export const CAMV = {
   },
 };
 
+// The rear camera keeps the road visible above the roof at low speed.
+if (PHOTO) Object.assign(CAMV.NEAR, { dist:6.95, distFast:1.55, h:3.05, ahead:10.5, lookH:1.19, yawK:3.75, fov:56, fovFast:9 });
 const DEFAULT = 'near';   // 11бф (24.10.2026): новая игра — «сзади, близко» (средний вид), а не «высоко издалека»; у кого выбран свой вид — он остаётся
 let A = null, MODE = DEFAULT, CAB = null;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -154,7 +157,7 @@ export function near (dt, vf, sh) {
   const { V, cam } = A, N = CAMV.NEAR, sp = clamp(Math.abs(vf) / (A.vmax() || 48), 0, 1);
   const rk = RF.begin(dt, V, V.camX, V.camZ);      // под сводом арки, под мостом (camroof.js): ниже свода, ближе, поворот догоняет быстрее
   V.camH = damp(V.camH, V.h, N.yawK + rk * ROOF.YAW, dt);
-  const full = RF.dist(N.dist + sp * N.distFast, 'near'), hUp = RF.h(N.h, 'near');
+  const full = RF.dist(N.dist + sp * N.distFast, 'near'), hUp = RF.h(N.h + (PHOTO ? sp*0.64 : 0), 'near');
   const yaw = LK.yaw;                              // осмотреться (camlook.js): камера обходит машину, отпустил — за спину
   const sx = Math.sin(V.camH + yaw), sz = Math.cos(V.camH + yaw);
   let back = full;
@@ -174,7 +177,11 @@ export function near (dt, vf, sh) {
   cam.position.set(V.camX + (sh ? (Math.random() * 2 - 1) * sh * 0.7 : 0), V.camY + (sh ? (Math.random() * 2 - 1) * sh * 0.7 : 0), V.camZ);
   const ax = V.x + Math.sin(V.h + yaw) * N.ahead, az = V.z + Math.cos(V.h + yaw) * N.ahead;
   const gy = V.air ? V.y : lerp(V.y, A.surfaceAt(ax, az, V.y), 0.6);    // в прыжке и полёте — на машину, не на землю под ней
-  cam.lookAt(ax, gy + N.lookH, az);
+  if (PHOTO) {
+    const offset = (V.lean || 0) * 6.2 * (1-rk);
+    cam.lookAt(ax + sz*offset, gy + N.lookH, az - sx*offset);
+    cam.rotateZ((V.lean || 0)*0.14*(1-rk));
+  } else cam.lookAt(ax, gy + N.lookH, az);
 }
 
 /* ── из-за руля ── */

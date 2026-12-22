@@ -26,6 +26,8 @@
    ────────────────────────────────────────────────────────────────────────── */
 import * as THREE from '../vendor/three.module.min.js';
 import { inject as dirtInject } from './cardirt.js';
+import { PHOTO } from './photo/profile.js';
+import { carProbe, windscreen } from './photo/light.js';
 import { carMats as shadeMats, shadeInject } from './fakeshadows.js';   // тень домов на кузове (fakeshadows.js carMat)
 import { samplesFrom } from './warmup.js';
 
@@ -464,6 +466,10 @@ function bodyShader (mat, U, paint, traffic, C) {
   const L = lampOf(C, mat.userData.role), D = paint && C && C.dark;   // D — бамперы, крышка, задняя панель темнее (0п85)
   mat.userData.dirt = 1;                            // cardirt.js свою программу не ставит — грязь и снег вставляем сами
   mat.onBeforeCompile = sh => {
+    if (PHOTO && paint) {
+      carProbe(sh);
+      sh.fragmentShader = '#define PHOTO_COAT 1\n' + sh.fragmentShader;
+    }
     if (!traffic) dirtInject(sh);                   // грязь и снег — своей машине (считаются от неё); у потока — износ uWear
     else shadeInject(sh);                           // тень домов (своей — в грязи, cardirt.js)
     sh.uniforms.uWear = U.wear || { value: 0 };
@@ -636,7 +642,8 @@ function load (C, lite) {
           if (p.file) {
             const t = tl.load(BASE + p.file);
             t.colorSpace = THREE.SRGBColorSpace; t.flipY = false;
-            t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapNearestFilter;
+            if (PHOTO) t.anisotropy = 4;
+            else { t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapNearestFilter; }
             mat.map = t;
           }
           if (p.blend) { mat.transparent = true; mat.opacity = Math.min(1, p.alpha); mat.depthWrite = false; }
@@ -645,6 +652,7 @@ function load (C, lite) {
           mat.userData.paint = role === 'body';                                  // краска маской — только кузов
           mat.userData.role = p.blend ? 'lens' : role;                           // lens — полупрозрачные стёкла фар и фонарей (C.lamps.on)
         }
+        if (PHOTO && mat.userData.paint && !lite) mat.flatShading = false;
         const m = new THREE.Mesh(geo, mat);
         m.name = 'real:' + p.name;
         if (p.blend || pane) m.renderOrder = 2;
@@ -1073,6 +1081,7 @@ export function dress (car, id = 'semerka', hex) {
       if (o.isMesh) {
         if (!own.has(o.material)) {
           const mt = o.material.clone();
+          if (PHOTO && /^real:win/.test(o.name)) windscreen(mt);
           if (o.material.userData.body) bodyShader(mt, U, o.material.userData.paint, false, C);
           else if (o.material.userData.role === 'lens') lensShader(mt, U, C);
           own.set(o.material, mt);
@@ -1160,7 +1169,7 @@ function dentR (R, lx, lz, force, rear) {
       a.setXYZ(i, px - nx * f, py - f * 0.15, pz - nz * f);
       hit = true;
     }
-    if (hit) { a.needsUpdate = true; g.computeBoundingSphere(); any = true; }
+    if (hit) { a.needsUpdate = true; if (PHOTO && g.attributes.normal) g.computeVertexNormals(); g.computeBoundingSphere(); any = true; }
   }
   return any;
 }

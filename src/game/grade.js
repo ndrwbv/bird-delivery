@@ -15,6 +15,8 @@
    проходят — их цвета и так «конечные».
    Выключить: ?nograde (только это), ?oldsky (всё небо, свет и палитра), ?oldlook (весь прежний вид).
    ────────────────────────────────────────────────────────────────────────── */
+import { PHOTO } from './photo/profile.js';
+import { RESPONSE } from './photo/camera.js';
 import * as THREE from '../vendor/three.module.min.js';
 
 const Q = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
@@ -44,7 +46,7 @@ const FN = `vec3 CustomToneMapping( vec3 color ) {
 if (GRADE.on) {
   const S = THREE.ShaderChunk.tonemapping_pars_fragment;
   const OLD = 'vec3 CustomToneMapping( vec3 color ) { return color; }';
-  if (S.includes(OLD)) THREE.ShaderChunk.tonemapping_pars_fragment = S.replace(OLD, FN);
+  if (S.includes(OLD)) THREE.ShaderChunk.tonemapping_pars_fragment = S.replace(OLD, PHOTO ? RESPONSE : FN);
   else GRADE.on = false;
 }
 

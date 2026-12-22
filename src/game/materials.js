@@ -23,6 +23,8 @@
    Сила по времени суток и погоде — env() раз в кадр. Выключить: ?oldmat (только это), ?oldlook (весь прежний вид).
    ────────────────────────────────────────────────────────────────────────── */
 import * as THREE from '../vendor/three.module.min.js';
+import { PHOTO } from './photo/profile.js';
+import { DECLARATIONS, SURFACE, FINISH } from './photo/surface.js';
 import * as WINS from './windows.js';
 
 const Q = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
@@ -99,8 +101,12 @@ const CODE = `
     float hsh = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
     outgoingLight += sunC * snow * sLit * (hs * 0.05 + step(0.994, hsh) * @K_SNOW * ndl);
   }
+  ${PHOTO ? SURFACE : ''}
   // мокрый асфальт: серое, смотрит вверх — отражает небо и блестит солнцем
   float wet = uMatP.z * smoothstep(0.75, 0.95, Nw.y) * (1.0 - smoothstep(0.08, 0.2, aS)) * (1.0 - smoothstep(0.35, 0.6, aL)) * step(flag, 127.5);
+  #ifdef PHOTO_GROUND
+    wet *= roadWet;
+  #endif
   if (wet > 0.01) {
     float Fw = 0.04 + 0.96 * F;
     outgoingLight *= 1.0 - 0.25 * wet;              // мокрое — темнее
@@ -115,12 +121,13 @@ const CODE = `
     outgoingLight = mix(outgoingLight, skyR * 0.6, 0.25 * (0.3 + 0.7 * F));
   #endif
   outgoingLight += sunC * hp * metal * @K_METAL * sLit * uMatP.y;
-  #ifdef MAT_CAR
+  #if defined(MAT_CAR) && !defined(PHOTO_COAT)
     // лак: небо по краю кузова и на капоте, острый блик солнца
     float Fc = 0.04 + 0.96 * F;
     outgoingLight = mix(outgoingLight, skyR, Fc * @K_CAR);
     outgoingLight += sunC * (pow(max(dot(Rw, Lw), 0.0), 120.0) * 1.6 + hs * 0.03) * sLit * uMatP.y;
   #endif
+  ${PHOTO ? FINISH : ''}
 }
 #endif
 `;
@@ -135,7 +142,7 @@ function code () {
 const L = THREE.ShaderLib.lambert;
 if (MAT.on && L.fragmentShader.includes(ANCHOR) && !L.fragmentShader.includes('uMatP')) {
   Object.assign(L.uniforms, MU);
-  L.fragmentShader = 'uniform vec4 uMatP;\nuniform vec3 uMatZ, uMatH, uMatB;\n' + L.fragmentShader.replace(ANCHOR, ANCHOR + '\n' + code());
+  L.fragmentShader = (PHOTO ? DECLARATIONS : '') + 'uniform vec4 uMatP;\nuniform vec3 uMatZ, uMatH, uMatB;\n' + L.fragmentShader.replace(ANCHOR, ANCHOR + '\n' + code());
 } else MAT.on = false;
 
 /* метка класса: в программу материала — #define (ключ программы меняется вместе с ним, лишних программ нет,

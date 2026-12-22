@@ -36,6 +36,8 @@
    Настройка — gfx.js «тяжёлый кадр» (вкл / выкл; по умолчанию вкл на всех устройствах — автор 18.10.2026: «по
    дефолту ставить блюр вместо рывка»; кто выбрал сам, и выкл тоже, — у того остаётся). ?dyn=0 / ?dyn=1 — на этот запуск. Отладка — __dlv.DYNRES.
    ────────────────────────────────────────────────────────────────────────── */
+import { PHOTO } from './photo/profile.js';
+import { hideFocus } from './photo/light.js';
 import * as GFX from './gfx.js';
 import * as TUNE from './tune.js';
 import * as FXAA from './fxaa.js';
@@ -88,6 +90,7 @@ const budget = () => { const f = GFX.fpsCap(); return 1000 / Math.min(f || 60, 6
    это и есть «мыло». Копия и растяжка — ~0,1—0,3 мс видеокарты на кадр, только пока разрешение снижено. */
 let tex = null, texW = 0, texH = 0, prog = null, vao = null, uS = null, uM = null, vw = 0, vh = 0, low = false, bad = false;
 /* «мягкие края» (fxaa.js): своя программа по тому же треугольнику и той же текстуре; не собралась — без краёв */
+let lens = null, lensSpeed = 0;
 let progA = null, aS = null, aM = null, aP = null, badA = false;
 const edgeOn = () => !badA && (DEBUG.edge !== null ? DEBUG.edge : GFX.edge());
 const VS = '#version 300 es\nout vec2 v; void main () { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); v = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }';
@@ -103,7 +106,7 @@ function glInit () {
   gl.attachShader(progA, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(progA, sh(gl.FRAGMENT_SHADER, FXAA.FS));
   gl.linkProgram(progA);
   if (!gl.getProgramParameter(progA, gl.LINK_STATUS)) { badA = true; progA = null; }
-  else { aS = gl.getUniformLocation(progA, 's'); aM = gl.getUniformLocation(progA, 'm'); aP = gl.getUniformLocation(progA, 'px'); }
+  else { aS = gl.getUniformLocation(progA, 's'); aM = gl.getUniformLocation(progA, 'm'); aP = gl.getUniformLocation(progA, 'px'); if (PHOTO) lens = gl.getUniformLocation(progA, 'lensSpeed'); }
   vao = gl.createVertexArray();
   tex = gl.createTexture(); texW = texH = 0;
 }
@@ -155,6 +158,7 @@ function lowEnd () {
   }
   if (ed && !DEBUG.edgePlain) {
     gl.useProgram(progA);
+    if (lens) gl.uniform1f(lens, K >= 0.84 ? lensSpeed : 0);
     gl.uniform2f(aS, vw / W, vh / Hh); gl.uniform2f(aM, (vw - 0.5) / W, (vh - 0.5) / Hh); gl.uniform2f(aP, 1 / W, 1 / Hh);
     STATS.edge++;
   } else {
@@ -171,7 +175,8 @@ function lowEnd () {
 const SZ = { x: 0, y: 0, set (x, y) { this.x = x; this.y = y; return this; } };
 
 /* ── вокруг отрисовки сцены: угол / растяжка и таймер видеокарты ── */
-export function begin () {
+export function begin (motion = 0) {
+  lensSpeed = motion;
   const t0 = performance.now();
   lowBegin();
   const t1 = performance.now() - t0; if (t1 > STATS.cpuMax[0]) STATS.cpuMax[0] = +t1.toFixed(2);
@@ -288,10 +293,11 @@ function untimed (ms, work, B) {
 }
 
 /* кадр мимо смены (повтор, катсцена, вступление) — перед его отрисовкой: разрешение полное */
-export function idle () { if (lvl) reset(); warm = warmTime(); }
+export function idle () { if (PHOTO) hideFocus(); if (lvl) reset(); warm = warmTime(); }
 /* после отрисовки кадра мимо begin / end (повтор, катсцена, вступление, меню, пока город достраивается): «мягкие края» —
    и тут, чтобы края не прыгали при входе в катсцену и выходе из неё */
 export function post () {
+  lensSpeed = 0;
   if (!edgeOn()) return;
   const t0 = performance.now();
   lowEnd();

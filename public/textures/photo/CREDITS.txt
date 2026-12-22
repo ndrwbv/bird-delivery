@@ -1,0 +1,19 @@
+Poly Haven CC0 assets
+https://polyhaven.com/license
+
+Surface atlas derived from diffuse, OpenGL normal and roughness maps
+Worn Asphalt by Amal Kumar — https://polyhaven.com/a/worn_asphalt
+Grass Ground by Charlotte Baglioni — https://polyhaven.com/a/grass_ground
+Concrete Wall 004 by Charlotte Baglioni and Dario Barresi — https://polyhaven.com/a/concrete_wall_004
+Concrete Pavement by Charlotte Baglioni — https://polyhaven.com/a/concrete_pavement
+
+Tonemapped panoramas
+Kloofendal 48d Partly Cloudy (Pure Sky) by Greg Zaal and Jarod Guest — https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+Kloppenheim 06 (Pure Sky) by Greg Zaal and Jarod Guest — https://polyhaven.com/a/kloppenheim_06_puresky
+Stuttgart Suburbs by Andreas Mischok — https://polyhaven.com/a/stuttgart_suburbs
+
+Canopy mask generated procedurally for Delivery.
+Pedestrian models and clips based on CC0 characters by Quaternius — https://quaternius.com
+Old Car - VAZ 2107 by Arkady Gribachev — https://sketchfab.com/3d-models/old-car-vaz-2107-91270dab9d1a47c7ba7ffaaf8c8b0beb
+CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+Adapted for Delivery with body deformation, paint, glazing, interior and articulated wheels. See models/vaz2107/LICENSE.txt.
